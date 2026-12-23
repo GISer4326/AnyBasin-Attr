@@ -31,3 +31,25 @@ export default {
 <style scoped>
 
 </style>
+<style>
+/* Sit in the gap between the centered 780px dialog and the right-side map tools. */
+.ivu-notice {
+  top: 72px !important;
+  left: calc(50% + 404px) !important;
+  right: auto !important;
+  width: auto !important;
+  max-width: calc(50% - 470px) !important;
+  z-index: 10050 !important;
+}
+.ivu-notice-notice {
+  width: auto !important;
+  max-width: 100% !important;
+}
+.ivu-notice-title,
+.ivu-notice-desc {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  word-break: break-word;
+}
+</style>

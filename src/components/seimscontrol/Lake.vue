@@ -1,7 +1,7 @@
 <template>
   <div>
     <transition name="fade">
-      <Modal v-model="lakeShowTemp" draggable scrollable footer-hide :mask="false" title="Extraction of lake-watershed attributes" width="650px"
+      <Modal v-model="lakeShowTemp" draggable scrollable footer-hide :mask="false" title="Extraction of lake-watershed attributes" width="780px"
         @on-visible-change="modalVisible">
         <Steps :current="activeKey - 1" style="margin-left: 20px ;margin-right: 20px;width: 95%;">
           <Step title="Create project"></Step>
@@ -38,9 +38,9 @@
             <div style="margin-bottom: 5px;">Basic data:</div>
             <Table border ref="selection1" :columns="tablecolumns1" :data="tabledata1" height="136">
               <template #action="{ row, index }">
-                <Upload action="`${apiBaseUrl}/infboy/uploadTIF`" :data="uploaddata" :show-upload-list="false" :on-success="()=> updatesuccess1(index)"
-                  :before-upload="(file)=> beforeUpload1(file, index)">
-                  <Button icon="ios-cloud-upload-outline">Upload</Button>
+                <Upload :action="apiBaseUrl + '/infboy/uploadTIF'" :data="uploaddata" :show-upload-list="false" :on-success="()=> updatesuccess1(index)"
+                  :before-upload="(file)=> beforeUpload1(file, index)" :on-error="uploadFailed">
+                  <Button icon="ios-cloud-upload-outline" :loading="!!uploadLoading1[index]">{{ uploadLoading1[index] ? 'Uploading' : 'Upload' }}</Button>
                 </Upload>
               </template>
               <template #source="{ row, index }">
@@ -52,9 +52,9 @@
             <div style="margin-bottom: 5px;margin-top: 5px;">Attribute data:</div>
             <Table border ref="selection" :columns="tablecolumns" :data="tabledata" height="280" @on-selection-change="handleSelect">
               <template #action="{ row, index }">
-                <Upload action="`${apiBaseUrl}/infboy/uploadTIF`" :data="uploaddata" show-upload-list :on-success="()=> updatesuccess(index)"
-                  :before-upload="(file)=> beforeUpload(file, index)">
-                  <Button icon="ios-cloud-upload-outline">Upload</Button>
+                <Upload :action="apiBaseUrl + '/infboy/uploadTIF'" :data="uploaddata" show-upload-list :on-success="()=> updatesuccess(index)"
+                  :before-upload="(file)=> beforeUpload(file, index)" :on-error="uploadFailed">
+                  <Button icon="ios-cloud-upload-outline" :loading="!!uploadLoading[index]">{{ uploadLoading[index] ? 'Uploading' : 'Upload' }}</Button>
                 </Upload>
               </template>
               <template #source="{ row, index }">
@@ -86,30 +86,28 @@
             </div>
             <div style="margin-bottom: 5px;">
               <!-- <input style="margin-left:-20px;" type="file" ref="fileInput" @change="handleFileChange"> -->
-              <!-- http://localhost:8083/infboy/uploadDEM -->
-              <!-- http://210.26.118.100:8083/api/infboy/uploadDEM -->
               <Space>
-                <Upload action="`${apiBaseUrl}/infboy/upload`" :data="uploaddata" :show-upload-list="false" :on-success="inidata"
-                    :on-progress="onProgress" >upload POI：
-                    <Button icon="ios-cloud-upload-outline">Upload files</Button>
-                </Upload>
+                <Upload :action="apiBaseUrl + '/infboy/upload'" :data="uploaddata" :show-upload-list="false" :on-success="inidata"
+                    :before-upload="beforeUploadPoi" :on-error="uploadFailed" :on-progress="onProgress" >upload POI：
+                    <Button icon="ios-cloud-upload-outline" :loading="poiUploading">{{ poiUploading ? 'Uploading' : 'Upload files' }}</Button>
+              </Upload>
               </Space>
               
             </div>
             <Table border max-height="250" highlight-row :columns="POIcolumns" no-data-text="Nodata" :data="POIdata" :loading="tableLoading" style="margin-top: 10px;"
               ref="table">
               <template #action3="{ row, index }">
-                <Button type="primary" size="small" style="margin-right: 5px"
-                    @click="locate(index)">View</Button>
-                <Button type="error" size="small" @click="remove(index)">Delete</Button>
+                <Button :type="complte_watershedList[index] == 1 ? 'success' : 'primary'" size="small" style="margin-right: 5px" :disabled="!basinRespons || viewingBasin[index]"
+                    :loading="!!viewingBasin[index]" @click.stop="locate(index)">{{ viewingBasin[index] ? 'Loading' : 'View' }}</Button>
+                <Button type="error" size="small" @click.stop="remove(row, index)">Delete</Button>
               </template>
             </Table>
 
             <div class="finishBtn" style="margin-left: 0px;margin-right: 0px;margin-top: 10px;">
               <Button type="primary" @click="previousStep" style="float: left;width: 40%;">Previous step</Button>
 
-              <Button type="primary" @click="static"  style="float: right;width: 70px;margin-left: 175px;">Extract</Button>
-              <Button type="primary" @click="viewTable" :disabled="!basinRespons" style="float: right;margin-left:5px;width: 100px;">View report</Button>
+              <Button type="primary" @click="static" :loading="extracting" :disabled="extracting || !POIdata.length" style="float: right;width: 90px;margin-left: 155px;">{{ extracting ? 'Running' : 'Extract' }}</Button>
+              <Button type="primary" @click="viewTable" :disabled="!reportReady" style="float: right;margin-left:5px;width: 100px;">View report</Button>
             </div>
             
           </div>
@@ -142,6 +140,7 @@
         <Table :columns="columns" :data="data" border max-height="500" size="default" no-data-text="Nodata" ref="table2" :loading="tableloading2" style="margin: 20px;"></Table>
         <Space class="ivu-mt" wrap>
           <Button type="primary" @click="exportData(1)" style="margin-left: 20px;"><Icon type="ios-download-outline"></Icon> Export source data</Button>
+          <Button type="primary" @click="exportShpData()" style="margin-left: 60px;"><Icon type="ios-download-outline"></Icon> Export shp data</Button>
         </Space>
       </Modal>
     </transition>
@@ -234,6 +233,7 @@ export default {
     this.variables['Soiltype'] = this.Soiltype
     this.variables['Topographical'] = this.Topographical
     this.variables['Geological'] = this.Geological
+    this.variables['Climate'] = this.Climate
     this.variables['NDVI'] = this.NDVI
     this.variables['LAI'] = this.LAI
     this.variables['EVI'] = this.EVI
@@ -264,9 +264,9 @@ export default {
     const validateProjectName = (rule, value, callback) => {
       if (value) {
         if (!value.match(/^[\u4E00-\u9FA5A-Za-z0-9_]+?$/)) {
-          callback(new Error('不可输入特殊字符'))
+          callback(new Error('Special characters are not allowed'))
         } else if (value.length > 16) {
-          callback(new Error('项目名称字符应少于16位'))
+          callback(new Error('Project name must be shorter than 16 characters'))
         } else {
           callback()
         }
@@ -274,7 +274,7 @@ export default {
     };
     const validateStreamValueCell = (rule, value, callback) => {
       if (!value.match(/^\+?[1-9][0-9]*$/)) {
-        callback(new Error('应输入非零正整数'))
+        callback(new Error('Enter a positive integer'))
       } else {
         callback()
       }
@@ -282,12 +282,16 @@ export default {
     const validateStreamValueArea = (rule, value, callback) => {
       // if (!value.match(/^[0-9]+(\.[0-9]{1,6})?$/)) {
       if (!value.match(/^(([1-9]\d{0,6})|0)(\.\d{0,5})?$/)) {
-        callback(new Error('阈值应大于零,且有最多5位小数'))
+        callback(new Error('Threshold must be greater than zero, with at most 5 decimal places'))
       } else {
         callback()
       }
     };
     return {
+      apiBaseUrl: process.env.VUE_APP_BASE_API,
+      uploadLoading1: {},
+      uploadLoading: {},
+      poiUploading: false,
       tableloading2: false,
       polldataState: false,
       activeKey: 1,
@@ -302,10 +306,21 @@ export default {
 
       complte_TypeList: [],
       complte_watershedList:[],
+      viewingBasin: {},
+      basinViewBounds: {},
       data_f: [],
+      _reportRows: {},
 
       basinRespons: false,
+      extracting: false,
+      reportReady: false,
       complteAttributes: false,
+      // [修改说明] 记录 Extract 轮询定时器，重复点击时先清理，避免重复列/重复请求
+      _extractTimer1: null,
+      _extractPollData: null,
+      _attrWaitPoll: null,
+      _viewTablePoll: null,
+      _viewTablePoll1: null,
 
       selectedFile: null,
       streamValue: 30,
@@ -343,7 +358,7 @@ export default {
       namedProjectBtnStatus: false,
       ruleProject: {
         projectName: [
-          { required: true, message: '项目名称不能为空', trigger: 'change' },
+          { required: true, message: 'Project name is required', trigger: 'change' },
           { type: 'string', validator: validateProjectName, trigger: 'change' }
         ]
       },
@@ -386,12 +401,12 @@ export default {
       selectLake: false,
       ruleStreamNetwork: {
         streamValueCell: [
-          { required: true, message: '河网阈值不能为空', trigger: 'blur' },
-          // {type:'number',pattern:/^\+?[1-9][0-9]*$/,message:'应输入非零正整数', trigger: 'blur',} //transform(value) {return Number(value);}
+          { required: true, message: 'Stream threshold is required', trigger: 'blur' },
+          // {type:'number',pattern:/^\+?[1-9][0-9]*$/,message:'Enter a positive integer', trigger: 'blur',} //transform(value) {return Number(value);}
           { type: 'number', validator: validateStreamValueCell, trigger: 'blur', }
         ],
         streamValueArea: [
-          { required: true, message: '河网阈值不能为空', trigger: 'blur' },
+          { required: true, message: 'Stream threshold is required', trigger: 'blur' },
           // {type:'number', pattern:/^[0-9]+(\.[0-9]{1,3})?$/,message:'阈值应大于零', trigger: 'blur' }
           { type: 'number', validator: validateStreamValueArea, trigger: 'blur', }
         ]
@@ -489,11 +504,13 @@ export default {
               title: 'Factor',
               width: 105,
               key: 'Factor',
-              align: 'center'
+              align: 'center',
+              className: 'factor-cell',
+              render: (h, params) => h('span', params.row.Factor === 'dem' ? 'DEM' : params.row.Factor)
           },
           {
               title: 'Source',
-              width: 350,
+              minWidth: 350,
               slot: 'source',
               key: 'Source',
               align: 'center'
@@ -525,13 +542,14 @@ export default {
           },
           {
               title: 'Factor',
-              width: 105,
+              width: 150,
               align: 'center',
-              key: 'Factor'
+              key: 'Factor',
+              className: 'factor-cell'
           },
           {
               title: 'Source',
-              width: 280,
+              minWidth: 280,
               slot: 'source',
               align: 'center',
               key: 'Source',
@@ -556,6 +574,9 @@ export default {
           },
           {
             Factor: 'Geological'
+          },
+          {
+            Factor: 'Climate'
           },
           {
             Factor: 'NDVI'
@@ -629,6 +650,9 @@ export default {
         "Geological":[
           "GLiM"
         ],
+        "Climate":[
+          "ERA5"
+        ],
         "NDVI":[
           "MODIS"
         ],
@@ -685,6 +709,7 @@ export default {
         "Soiltype":"HWSD v2.0",
         "Soil Properties":"SoilGrids",
         "Geological":"GLiM",
+        "Climate":"ERA5",
         "NDVI":"MODIS",
         "LAI":"MODIS",
         "EVI":"MODIS",
@@ -710,6 +735,7 @@ export default {
         "Soiltype":"HWSD v2.0",
         "Soil Properties":"SoilGrids",
         "Geological":"GLiM",
+        "Climate":"ERA5",
         "NDVI":"MODIS",
         "LAI":"MODIS",
         "EVI":"MODIS",
@@ -744,16 +770,18 @@ export default {
         },
         {
             title: 'Lon',
-            key: 'lon'
+            key: 'lon',
+            minWidth: 150
         },
         {
             title: 'Lat',
-            key: 'lat'
+            key: 'lat',
+            minWidth: 150
         },
         {
             title: 'Action',
             slot: 'action3',
-            width: 210,
+            width: 240,
             align: 'center',
         }
       ],
@@ -770,6 +798,7 @@ export default {
       },
       textDatas: {
         "Soil Properties":[],
+        "Climate":[],
         "Porosity":[],
         "NDVI":[],
         "Elevation":[],
@@ -794,6 +823,7 @@ export default {
       },
       textData: {
         "Soil Properties":"",
+        "Climate":"",
         "Porosity":"",
         "NDVI":"",
         "Elevation":"",
@@ -1737,7 +1767,7 @@ export default {
           width: 100,
         },
         {
-          title: 'Area(m2)',
+          title: 'Area(km2)',
           key: 'Area',
           align: 'center',
           width: 70,
@@ -1825,6 +1855,188 @@ export default {
           align: 'center',
           width: 100,
         }
+      ],
+      Climate:[
+        {
+          title: 'Dewpoint 2m Temperature_max(K)',
+          key: 'dewpoint_2m_temperature_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Dewpoint 2m Temperature_mean',
+          key: 'dewpoint_2m_temperature_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Dewpoint 2m Temperature_min',
+          key: 'dewpoint_2m_temperature_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Mean 2m Air Temperature_max(K)',
+          key: 'mean_2m_air_temperature_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Mean 2m Air Temperature_mean',
+          key: 'mean_2m_air_temperature_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Mean 2m Air Temperature_min',
+          key: 'mean_2m_air_temperature_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_U_10m_max(m/s)',
+          key: 'wind_u_10m_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_U_10m_mean',
+          key: 'wind_u_10m_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_U_10m_min',
+          key: 'wind_u_10m_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_V_10m_max(m/s)',
+          key: 'wind_v_10m_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_V_10m_mean',
+          key: 'wind_v_10m_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_V_10m_min',
+          key: 'wind_v_10m_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_10m_max(m/s)',
+          key: 'wind_10m_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_10m_mean',
+          key: 'wind_10m_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Wind_10m_min',
+          key: 'wind_10m_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Max 2m Air Temperature_max(K)',
+          key: 'max_2m_air_temperature_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Max 2m Air Temperature_mean',
+          key: 'max_2m_air_temperature_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Max 2m Air Temperature_min',
+          key: 'max_2m_air_temperature_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Min 2m Air Temperature_max(K)',
+          key: 'min_2m_air_temperature_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Min 2m Air Temperature_mean',
+          key: 'min_2m_air_temperature_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Min 2m Air Temperature_min',
+          key: 'min_2m_air_temperature_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Total Precipitation_max(m)',
+          key: 'total_precipitation_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Total Precipitation_mean',
+          key: 'total_precipitation_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Total Precipitation_min',
+          key: 'total_precipitation_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Surface Pressure_max(Pa)',
+          key: 'surface_pressure_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Surface Pressure_mean',
+          key: 'surface_pressure_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Surface Pressure_min',
+          key: 'surface_pressure_min',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Mean Sea Level Pressure_max(Pa)',
+          key: 'mean_sea_level_pressure_max',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Mean Sea Level Pressure_mean',
+          key: 'mean_sea_level_pressure_mean',
+          align: 'center',
+          width: 100,
+        },
+        {
+          title: 'Mean Sea Level Pressure_min',
+          key: 'mean_sea_level_pressure_min',
+          align: 'center',
+          width: 100,
+        },
       ],
       NDVI:[
         {
@@ -1972,7 +2184,12 @@ export default {
       ],
       Population_Count:[
         {
-          title: 'Population_Count_max(people)',
+          title: 'Population_Count_sum(people)',
+          key: 'Population Count_sum',
+          align: 'center',
+          width: 100,
+        },{
+          title: 'Population_Count_max',
           key: 'Population Count_max',
           align: 'center',
           width: 100,
@@ -2026,6 +2243,11 @@ export default {
       ],
       Stable_Lights:[
         {
+          title: 'Stable_Lights_sum',
+          key: 'Nighttime Lights 2013_sum',
+          align: 'center',
+          width: 100,
+        },{
           title: 'Stable_Lights_max',
           key: 'Nighttime Lights 2013_max', // type + "_max"
           align: 'center',
@@ -2044,6 +2266,11 @@ export default {
       ],
       Human_Footprint:[
         {
+          title: 'Human_Footprint_2009_sum',
+          key: 'Human Footprint 2009_sum',
+          align: 'center',
+          width: 100,
+        },{
           title: 'Human_Footprint_2009_max',
           key: 'Human Footprint 2009_max',
           align: 'center',
@@ -2080,18 +2307,23 @@ export default {
       ],
       Total_GDP:[
         {
-          title: 'Total_GDP_max(dollar)',
-          key: 'Total GDP_max',
+          title: 'Total_GDP_sum(dollar)',
+          key: 'Total GDP 2015_sum',
+          align: 'center',
+          width: 100,
+        },{
+          title: 'Total_GDP_max',
+          key: 'Total GDP 2015_max',
           align: 'center',
           width: 100,
         },{
           title: 'Total_GDP_min',
-          key: 'Total GDP_min',
+          key: 'Total GDP 2015_min',
           align: 'center',
           width: 100,
         },{
           title: 'Total_GDP_mean',
-          key: 'Total GDP_mean',
+          key: 'Total GDP 2015_mean',
           align: 'center',
           width: 100,
         },
@@ -2125,9 +2357,25 @@ export default {
   methods: {
     previousStep(){
       this.activeKey -= 1
+      this.resizeStepTable()
     },
     nextStep(){
       this.activeKey += 1
+      this.resizeStepTable()
+    },
+    resizeStepTable(){
+      this.$nextTick(() => {
+        if (this.activeKey == 2) {
+          const basic = this.$refs.selection1
+          const attrs = this.$refs.selection
+          if (basic && typeof basic.handleResize === 'function') basic.handleResize()
+          if (attrs && typeof attrs.handleResize === 'function') attrs.handleResize()
+        }
+        if (this.activeKey == 3) {
+          const table = this.$refs.table
+          if (table && typeof table.handleResize === 'function') table.handleResize()
+        }
+      })
     },
     handleFileChange(event) {
       this.selectedFile = event.target.files[0];
@@ -2178,8 +2426,8 @@ export default {
           console.log(this.projectName)
           this.$store.commit("SET_PROJECT_NAME", this.projectName);
           this.$Notice.success({
-            title: '项目命名完成',
-            duration: 3
+            title: 'Project name saved',
+            duration: 5
           });
           setTimeout(() => {
             this.namedProjectBtnStatus = false;
@@ -2205,15 +2453,15 @@ export default {
           .then(res => {
             if (res.data.errCode == 200) {
               this.$Message.success({
-                content: '项目创建成功！',
-                duration: 3
+                content: 'Project created successfully!',
+                duration: 5
               });
               this.createProjectStatus = 'modelRunSuccessed';
               // this.$store.commit("SET_PROJECT_NAME", this.formProjectItem.projectName);
             } else {
               this.$Message.error({
-                content: '项目已存在，请重新创建！',
-                duration: 3,
+                content: 'Project already exists. Please create a new one!',
+                duration: 5,
               });
               this.formProjectItem.projectName = '';
               this.createProjectStatus = 'modelSetting';
@@ -2222,13 +2470,13 @@ export default {
           })
           .catch(e => {
             console.log(e)
-            this.$Message.error('项目创建失败，请重新创建！');
+            this.$Message.error('Failed to create the project. Please try again!');
             this.createProjectStatus = 'modelSetting';
           });
       } else {
         this.$Message.error({
-          content: '项目名称错误，请重新设置！',
-          duration: 3,
+          content: 'Invalid project name. Please set it again!',
+          duration: 5,
         });
         this.formProjectItem.projectName = '';
         this.createProjectStatus = 'modelSetting';
@@ -2290,8 +2538,8 @@ export default {
       this.mapCM.on('click', e => {
         if (this.selectPOISwitch) {
           var latlng = e.latlng;
-          var lon = latlng['lng'];
-          var lat = latlng['lat'];
+          var lon = Number(Number(latlng['lng']).toFixed(6));
+          var lat = Number(Number(latlng['lat']).toFixed(6));
 
           let newData = {}
           newData['lat'] = lat
@@ -2300,8 +2548,7 @@ export default {
           if(!this.POIdata.includes(newData)) {
               this.POIdata.push(newData)
               // this.$store.commit("SET_POI_LIST", this.data);
-              let marker = L.marker(new L.LatLng(lat, lon), { // 创建点
-              }).addTo(this.POILayers)//添加到图层
+              this.poiMarker(lat, lon).addTo(this.POILayers)
           }
           if(this.pointSelect == "") {
               this.pointSelect = 1
@@ -2392,8 +2639,7 @@ export default {
         this.basinLayer.remove();
       } catch { }
       var level = this.levelSelect;
-      //   this.basinLayer = L.tileLayer.wms('http://210.26.48.56:30122/geoserver/Basin_shp/wms',{
-      this.basinLayer = L.tileLayer.wms('http://223.2.41.136:7070/geoserver/Basin_shp/wms', {
+      this.basinLayer = L.tileLayer.wms((process.env.VUE_APP_GEOSERVER_BASE_URL || '') + '/geoserver/Basin_shp/wms', {
         layers: 'Asia_level_0' + level,
         format: 'image/png',
         transparent: true,
@@ -2517,7 +2763,13 @@ export default {
           // feature.properties.color = _this.getSeparatedColorByVal(minVal, maxVal, separatedColors, feature.properties.VALUE);
           console.log(feature.properties.color)
 
-          layer.setStyle({
+          layer.setStyle(type == "basinLayer" ? {
+            stroke: true,
+            color: "#FFD000",
+            fillOpacity: 0,
+            weight: 3,
+            className: "view-basin-boundary"
+          } : {
             stroke: stroke,//取消边框
             color: color,
             fillColor: feature.properties.color,
@@ -2541,8 +2793,7 @@ export default {
       });
       // this.HLUlayer = geoJsonLayer;
       this.loadFeatures(type, geoJsonLayer);
-      //平移至数据位置
-      this.mapCM.fitBounds(geoJsonLayer.getBounds());
+      return geoJsonLayer;
 
       // this.mapCM.on('click', function (e) {
       //   var features = geoJsonLayer.getLayers();
@@ -2621,20 +2872,20 @@ export default {
           this.StreamNetValueCommitLoading = false;
           if (res.data.errCode == 200) {
             this.$Notice.success({
-              title: '河网阈值设置成功，生成流域划分结果',
-              duration: 10
+              title: 'Stream threshold saved. Watershed delineation result generated',
+              duration: 5
             })
             this.completeStreamNetValueCommit = true;
           } else {
             this.$Notice.warning({
-              title: '河网阈值设置失败，请重新设置！',
-              desc: '失败原因： ' + res.data.msg,
-              duration: 10
+              title: 'Failed to set the stream threshold. Please try again.',
+              desc: 'Reason: ' + res.data.msg,
+              duration: 5
             });
           }
         }).catch(e => {
           this.$Notice.error({
-            title: '河网阈值设置失败，请重新设置！',
+            title: 'Failed to set the stream threshold. Please try again.',
           });
         })
       // this.handleSubmitProject('formStreamNetworkValue')
@@ -2642,28 +2893,28 @@ export default {
     uploadSuccess(res, file) {
       if (res.errCode == 200) {
         this.$Notice.success({
-          title: '文件上传成功',
-          duration: 10
+          title: 'File uploaded',
+          duration: 5
         })
       } else {
         this.$Notice.warning({
-          title: '文件上传失败',
-          desc: '失败原因： ' + res.msg,
-          duration: 10
+          title: 'File upload failed',
+          desc: 'Reason: ' + res.msg,
+          duration: 5
         });
       }
     },
     handleFormatError(file) {
       this.$Notice.warning({
-        title: '文件格式不正确',
-        desc: file.name + '的文件格式不对，请重新选择文件进行上传。',
-        duration: 10
+        title: 'Invalid file format',
+        desc: file.name + ' has an invalid format. Please choose another file.',
+        duration: 5
       });
     },
     handleMaxSize(file) {
       this.$Notice.warning({
-        title: '超过文件大小限制',
-        desc: '文件  ' + file.name + ' 超过100MB.'
+        title: 'File size limit exceeded',
+        desc: 'File ' + file.name + ' is larger than 100 MB.'
       });
     },
     handleBeforeUpload(file) {
@@ -2672,18 +2923,18 @@ export default {
       const check = this.uploadList.length <= this.outletMaxLength;
       if (!check) {
         this.$Notice.warning({
-          title: '最多只能上传' + this.outletMaxLength + '个文件.',
-          duration: 10
+          title: 'You can upload at most ' + this.outletMaxLength + ' files.',
+          duration: 5
         });
       } else if (['shp', 'shx', 'dbf', 'prj'].indexOf(FileExt.toLowerCase()) === -1) { //
-        this.$Notice.error({ title: '请上传以shp,shx,dbf,prj结尾的文件', duration: 10 });
+        this.$Notice.error({ title: 'Please upload files ending in shp, shx, dbf, or prj', duration: 5 });
         var index = this.uploadList.indexOf(file.name);
         this.uploadList.splice(index, 1);
       } else if (file.size > 102400) {
         this.$Notice.warning({
-          title: '超过文件大小限制',
-          desc: '文件  ' + file.name + ' 超过100MB.',
-          duration: 10
+          title: 'File size limit exceeded',
+          desc: 'File ' + file.name + ' is larger than 100 MB.',
+          duration: 5
         });
         var index = this.uploadList.indexOf(file.name);
         this.uploadList.splice(index, 1);
@@ -2705,19 +2956,19 @@ export default {
           .then(res => {
             if (res.data.errCode == 200) {
               this.$Notice.success({
-                title: this.uploadList[i].name + '上传成功',
-                duration: 10
+                title: this.uploadList[i].name + ' uploaded',
+                duration: 5
               })
             } else {
               this.$Notice.warning({
-                title: this.uploadList[i].name + '上传失败',
-                desc: '失败原因： ' + res.data.msg,
-                duration: 10
+                title: this.uploadList[i].name + ' upload failed',
+                desc: 'Reason: ' + res.data.msg,
+                duration: 5
               });
             }
           }).catch(e => {
             this.$Notice.error({
-              title: this.uploadList[i].name + '上传失败'
+              title: this.uploadList[i].name + ' upload failed'
             });
           })
       }
@@ -2727,7 +2978,7 @@ export default {
     },
     
     downloadFile() {
-      const url = 'http://localhost:8888/static/subbasinLandUse.csv'; // 替换为后端提供下载静态文件的接口地址
+      const url = './static/subbasinLandUse.csv';
       // 创建一个 <a> 标签
       const downloadLink = document.createElement('a');
       downloadLink.href = url;
@@ -2771,18 +3022,18 @@ export default {
       const check = this.observedUploadList.length <= 20;
       if (!check) {
         this.$Notice.warning({
-          title: '最多只能上传20个文件.',
-          duration: 10
+          title: 'You can upload at most 20 files.',
+          duration: 5
         });
       } else if (['csv'].indexOf(FileExt.toLowerCase()) === -1) { //
-        this.$Notice.error({ title: '请上传以csv结尾的文件', duration: 10 });
+        this.$Notice.error({ title: 'Please upload a file ending in csv', duration: 5 });
         var index = this.observedUploadList.indexOf(file.name);
         this.observedUploadList.splice(index, 1);
       } else if (file.size > 102400) {
         this.$Notice.warning({
-          title: '超过文件大小限制',
-          desc: '文件  ' + file.name + ' 超过100MB.',
-          duration: 10
+          title: 'File size limit exceeded',
+          desc: 'File ' + file.name + ' is larger than 100 MB.',
+          duration: 5
         });
         var index = this.observedUploadList.indexOf(file.name);
         this.observedUploadList.splice(index, 1);
@@ -2806,19 +3057,19 @@ export default {
         .then(res => {
           if (res.data.errCode == 200) {
             this.$Notice.success({
-              title: '观测数据文件上传成功',
-              duration: 10
+              title: 'Observation data uploaded',
+              duration: 5
             })
           } else {
             this.$Notice.warning({
-              title: '观测数据文件上传失败',
-              desc: '失败原因： ' + res.data.msg,
-              duration: 10
+              title: 'Observation data upload failed',
+              desc: 'Reason: ' + res.data.msg,
+              duration: 5
             });
           }
         }).catch(e => {
           this.$Notice.error({
-            title: '观测数据文件上传失败'
+            title: 'Observation data upload failed'
           });
         })
 
@@ -2853,7 +3104,7 @@ export default {
           window.URL.revokeObjectURL(fileURL);
         })
         .catch(e => {
-          this.$Notice.error('下载观测数据示例文件失败');
+          this.$Notice.error('Failed to download the observation example file');
         })
       window.setTimeout(() => {
         this.downloadObserverdExampleLoadingStatus = false;
@@ -2873,43 +3124,43 @@ export default {
         this.preprocessToMongoDB = true;
       } else {
         this.$Notice.warning({
-          title: '建模预处理未完成，请重新设置！',
-          duration: 10
+          title: 'Preprocessing is not complete. Please check the settings.',
+          duration: 5
         });
       }
     },
     showProjectDetail() {
       if (this.basinScopeType == 'basinScopeFromSystem') {
-        this.basinScopeTypeDes = '使用系统提供流域范围'
+        this.basinScopeTypeDes = 'Use the system watershed'
       } else if (this.basinScopeType == 'basinScopeFromLocal') {
-        this.basinScopeTypeDes = '使用本地上传的流域范围'
+        this.basinScopeTypeDes = 'Use the uploaded watershed'
       };
       if (this.outletType == 'outletFromSystemMapDraw') {
-        this.outletTypeDes = '在地图页面绘制生成'
+        this.outletTypeDes = 'Drawn on the map'
       } else if (this.outletType == 'outletFromLocal') {
-        this.outletTypeDes = '由本地上传'
+        this.outletTypeDes = 'Uploaded locally'
       };
       if (this.soilMapDataType == 'soilMapFromSystem') {
         this.soilMapDataTypeDes = this.getDictValue(this.soilMapList, this.soilMapSelect)
         this.soilParaDataTypeDes = this.getDictValue(this.soilParaList, this.soilParaSelect)
       } else if (this.soilMapDataType == 'soilMapFromLocal') {
-        this.soilMapDataTypeDes = '由本地上传'
-        this.soilParaDataTypeDes = '由本地上传'
+        this.soilMapDataTypeDes = 'Uploaded locally'
+        this.soilParaDataTypeDes = 'Uploaded locally'
       };
       if (this.landuseDataType == 'landuseFromSystem') {
         this.landuseDataTypeDes = this.getDictValue(this.landuseMapList, this.landuseMapSelect)
       } else if (this.landuseDataType == 'landuseFromLocal') {
-        this.landuseDataTypeDes = '由本地上传'
+        this.landuseDataTypeDes = 'Uploaded locally'
       };
       if (this.rainDataType == 'rainFromSystem') {
         this.rainDataTypeDes = this.getDictValue(this.rainDataList, this.rainDataSelect)
       } else if (this.rainDataType == 'rainFromLocal') {
-        this.rainDataTypeDes = '由本地上传'
+        this.rainDataTypeDes = 'Uploaded locally'
       };
       if (this.meteoDataType == 'meteoFromSystem') {
         this.meteoDataTypeDes = this.getDictValue(this.meteoDataList, this.meteoDataSelect)
       } else if (this.meteoDataType == 'meteoFromLocal') {
-        this.meteoDataTypeDes = '由本地上传'
+        this.meteoDataTypeDes = 'Uploaded locally'
       };
     },
     getDictValue(jsObjects, selectValue) {
@@ -2924,8 +3175,8 @@ export default {
         .then(res => {
           if (res.data === true) {
             this.$Notice.success({
-              title: '建模预处理数据已保存',
-              duration: 10
+              title: 'Preprocessing data saved',
+              duration: 5
             })
             this.submitProjectDetailStatus = false;
             this.preprocessToMongoDB = false;
@@ -2933,15 +3184,15 @@ export default {
             // this.geoserverPublih();
           } else {
             this.$Notice.warning({
-              title: '建模预处理数据保存失败，请重新设置！',
-              desc: '失败原因： ' + res.data.msg,
-              duration: 10
+              title: 'Failed to save preprocessing data. Please try again.',
+              desc: 'Reason: ' + res.data.msg,
+              duration: 5
             });
             this.submitProjectDetailStatus = false;
           }
         }).catch(e => {
           this.$Notice.error({
-            title: '建模预处理数据保存失败，请重新设置！',
+            title: 'Failed to save preprocessing data. Please try again.',
           });
           this.submitProjectDetailStatus = false;
         })
@@ -3044,8 +3295,73 @@ export default {
       };
       return fmt;
     },
-    remove(index) {
-      this.POIdata.splice(index, 1);
+    coordText(value) {
+      return Number(value).toFixed(6)
+    },
+    poiPayload(list) {
+      return JSON.stringify((list || []).map(item => {
+        const lonText = this.coordText(item.lon)
+        const latText = this.coordText(item.lat)
+        return { lon: Number(lonText), lat: Number(latText), lonText: lonText, latText: latText }
+      }))
+    },
+    pointFolderName(lon, lat) {
+      return this.projectName + '_' + this.coordText(lon) + '_' + this.coordText(lat)
+    },
+    clearAllPoints() {
+      this.POIdata = []
+      this.pointSelect = ""
+      if (this.POILayers) this.POILayers.clearLayers()
+    },
+    showBasinLimitNotice(message) {
+      var text = message || 'Watershed area is larger than 2000 km2. Please select another outlet.'
+      if (text.indexOf('larger than 2000') !== -1) {
+        this.$Notice.warning({
+          title: 'Watershed area is larger than 2000 km2.',
+          desc: 'Please select another outlet.',
+          duration: 0
+        })
+        return
+      }
+      this.$Notice.warning({
+        title: text,
+        duration: 0
+      })
+    },
+    showExtractFailedNotice(message) {
+      this.$Notice.warning({
+        title: message || 'Lake watershed extraction failed. Please select another lake.',
+        duration: 0
+      })
+    },
+    stopExtractAfterFailure(message) {
+      this._basinLimitHit = true
+      if (this._extractTimer1) {
+        clearInterval(this._extractTimer1)
+        this._extractTimer1 = null
+      }
+      if (this._extractPollData) {
+        clearInterval(this._extractPollData)
+        this._extractPollData = null
+      }
+      this.extracting = false
+      this.basinRespons = false
+      this.clearAllPoints()
+      this.$Notice.close('basin')
+      this.showExtractFailedNotice(message)
+    },
+    remove(row, index) {
+      let at = index
+      if (!this.POIdata[at] || this.POIdata[at].lon !== row.lon || this.POIdata[at].lat !== row.lat) {
+        at = this.POIdata.findIndex(item => item.lon === row.lon && item.lat === row.lat)
+      }
+      if (at < 0) return
+      this.POIdata.splice(at, 1);
+      if (this.POIdata.length === 0) {
+        this.pointSelect = ""
+      } else if (!(Number(this.pointSelect) >= 1) || Number(this.pointSelect) > this.POIdata.length) {
+        this.pointSelect = 1
+      }
       this.POILayers.clearLayers();
       var arr = this.POIdata;
       for (var i = 0; i < arr.length; i++) {
@@ -3062,8 +3378,7 @@ export default {
         //     iconAnchor: [12, 24],
         //   })
         // }).addTo(this.POILayers)//添加到图层
-        let marker = L.marker(new L.LatLng(lat, lon), { // 创建点
-        }).addTo(this.POILayers)//添加到图层
+        this.poiMarker(lat, lon).addTo(this.POILayers)
       }
     },
     uploadfactor() {
@@ -3081,25 +3396,24 @@ export default {
       request
         .post('/basins/BurnIn', params)
         .then(res => {
-          if (res.data) {
-            this.$Message.success({
-              content: 'BURN-IN成功！',
-              duration: 3
-            });
-            this.burninLoading = false;
+            if (res.data) {
+              this.burninLoading = false;
             // this.addDEMList(this.newDEMname)
             this.tempStreamLayerGroup.clearLayers();
-            this.addGeoJSONToMap('streamLayer', JSON.stringify(res.data), "blue");
+            var streamLayer = this.addGeoJSONToMap('streamLayer', JSON.stringify(res.data), "blue");
+            if (streamLayer && streamLayer.getBounds && streamLayer.getBounds().isValid()) {
+              this.mapCM.fitBounds(streamLayer.getBounds(), { padding: [48, 48], maxZoom: 12 })
+            }
           } else {
             this.$Message.error({
-              content: 'BURN-IN失败！',
-              duration: 3,
+              content: 'BURN-IN failed.',
+              duration: 5,
             });
           }
         })
         .catch(e => {
           console.log(e)
-          this.$Message.error('BURN-IN失败！');
+          this.$Message.error('BURN-IN failed.');
           this.createProjectStatus = 'modelSetting';
         });
     },
@@ -3108,7 +3422,54 @@ export default {
       this.tempStreamLayerGroup = L.layerGroup([]);
       this.tempStreamLayerGroup.addTo(this.mapCM);
     },
+    checkUploadSize(file) {
+      if (file && file.size > 100 * 1024 * 1024) {
+        this.$Notice.warning({
+          title: 'File is larger than 100 MB.',
+          desc: 'Please upload a smaller file.',
+          duration: 0
+        })
+        return false
+      }
+      return true
+    },
+    clearUploadLoading() {
+      this.uploadLoading1 = {}
+      this.uploadLoading = {}
+      this.poiUploading = false
+    },
+    showUploadSuccess() {
+      this.$nextTick(() => {
+        this.$Notice.success({
+          title: 'Upload succeeded.',
+          duration: 0
+        })
+      })
+    },
+    uploadFailed(error) {
+      this.clearUploadLoading()
+      if (error && error.status === 413) {
+        this.$Notice.warning({
+          title: 'File is larger than 100 MB.',
+          desc: 'Please upload a smaller file.',
+          duration: 0
+        })
+        return
+      }
+      this.$Notice.error({
+        title: 'Upload failed.',
+        desc: 'Please try again.',
+        duration: 0
+      })
+    },
+    beforeUploadPoi(file) {
+      if (!this.checkUploadSize(file)) return false
+      this.poiUploading = true
+      return true
+    },
     beforeUpload1(file, index){
+      if (!this.checkUploadSize(file)) return false
+      this.$set(this.uploadLoading1, index, true)
       console.log(index)
       this.uploaddata['tiftype'] = this.tabledata1[index].Factor
       console.log(this.uploaddata['tiftype'])
@@ -3116,6 +3477,8 @@ export default {
       console.log(this.filename)
     },
     beforeUpload(file, index){
+      if (!this.checkUploadSize(file)) return false
+      this.$set(this.uploadLoading, index, true)
       console.log(index)
       this.uploaddata['tiftype'] = this.tabledata[index].Factor
       console.log(this.uploaddata['tiftype'])
@@ -3124,9 +3487,10 @@ export default {
     },
     updatesuccess1(index){
       var _this = this;
+      this.$set(this.uploadLoading1, index, false)
       console.log(this.tabledata1[index].Factor)
       this.sourcedata1[this.tabledata1[index].Factor].push(this.filename)
-      //DEM,执行burn-in
+      //DEM 上传后要等河网画到地图上，再提示上传完成。
       if(this.tabledata1[index].Factor == "dem"){
         let params = new URLSearchParams();
         params.append("projectName", this.projectName);
@@ -3136,27 +3500,35 @@ export default {
           .post('/basins/BurnIn', params)
           .then(res => {
             if (res.data) {
-              this.$Message.success({
-                content: 'BURN-IN成功！',
-                duration: 3
-              });
-              _this.addGeoJSONToMap('streamLayer', JSON.stringify(res.data), "blue");
+              var streamLayer = _this.addGeoJSONToMap('streamLayer', JSON.stringify(res.data), "blue");
+              if (streamLayer && streamLayer.getBounds && streamLayer.getBounds().isValid()) {
+                _this.mapCM.fitBounds(streamLayer.getBounds(), { padding: [48, 48], maxZoom: 12 })
+              }
+              _this.$nextTick(function () {
+                _this.showUploadSuccess()
+              })
             } else {
               this.$Message.error({
-                content: 'BURN-IN失败！',
-                duration: 3,
+                content: 'BURN-IN failed.',
+                duration: 5,
               });
+              this.showUploadSuccess()
             }
           })
           .catch(e => {
             console.log(e)
-            this.$Message.error('BURN-IN失败！');
+            this.$Message.error('BURN-IN failed.');
+            this.showUploadSuccess()
           });
-        }
+      } else {
+        this.showUploadSuccess()
+      }
     },
     updatesuccess(index){
+      this.$set(this.uploadLoading, index, false)
       console.log(this.tabledata[index].Factor)
       this.sourcedata[this.tabledata[index].Factor].push(this.filename)
+      this.showUploadSuccess()
     },
     selectChange1(value, index){
       console.log(value)
@@ -3190,6 +3562,8 @@ export default {
 
       this.filename = fileList[0].name
       this.tableLoading = false
+      this.poiUploading = false
+      this.showUploadSuccess()
       //初始化图表.this.data的监听中执行
       // this.radius_tableData_Change();
       //地图添加POI标记
@@ -3203,25 +3577,38 @@ export default {
           var lat = arr[i].lat;
           var lon = arr[i].lon;
           //创建marker
-          let marker = L.marker(new L.LatLng(lat, lon), { // 创建点
-          }).addTo(this.POILayers)//添加到图层
+          this.poiMarker(lat, lon).addTo(this.POILayers)
       }
+    },
+    poiMarker(lat, lon) {
+      return L.marker(new L.LatLng(lat, lon), {
+        icon: L.divIcon({
+          className: 'poi-dot poi-dot-lake',
+          iconSize: [14, 14],
+          iconAnchor: [7, 7]
+        })
+      })
     },
 
     locate(index) {
-      var lat = this.POIdata[index].lat;
-      var lon = this.POIdata[index].lon;
-      this.mapCM.flyTo(new L.LatLng(lat, lon), 8)
+      var saved = this.basinViewBounds[index]
+      if (saved) {
+        this.mapCM.fitBounds(saved, { padding: [48, 48], maxZoom: 12 })
+      }
 
       // 请求后端查看流域范围
       if(this.basinRespons & this.complte_watershedList[index] != 1) {
+        if (this.viewingBasin[index]) return
+        this.$set(this.viewingBasin, index, true)
+        const noticeName = 'pollBasin' + index
         this.$Notice.info({
-          name: 'pollBasin',
-          title: '流域范围拉取中...',
+          name: noticeName,
+          title: 'Loading watershed extent...',
+          duration: 0
         });
 
 
-        let pointdata = JSON.stringify(this.POIdata[index])
+        let pointdata = JSON.stringify(JSON.parse(this.poiPayload([this.POIdata[index]]))[0])
         let params1 = new URLSearchParams();
         params1.append("basinType", this.basinType);
         var DEMsourcetype = "1"
@@ -3238,33 +3625,100 @@ export default {
         request
         .post('/file/generateWatershed', params1)
         .then(res => {
+            this.$set(this.viewingBasin, index, false)
+            this.$Notice.close(noticeName)
             if (res != null) {
-              this.complte_watershedList[index] = 1
+              this.$set(this.complte_watershedList, index, 1)
               console.log(res.data)
               console.log("渲染")
+              var bounds = null
               for (var json of res.data) {
-                this.addGeoJSONToMap('basinLayer', JSON.stringify(json), "red");
+                var layer = this.addGeoJSONToMap('basinLayer', JSON.stringify(json), "red");
+                if (layer && layer.getBounds && layer.getBounds().isValid()) {
+                  bounds = bounds ? bounds.extend(layer.getBounds()) : layer.getBounds()
+                }
               }
-              this.$Notice.close('pollBasin')
+              if (bounds && bounds.isValid()) {
+                this.$set(this.basinViewBounds, index, bounds)
+                this.mapCM.fitBounds(bounds, { padding: [48, 48], maxZoom: 12 })
+              }
               this.$Notice.success({
-                title: '流域范围拉取成功！',
+                title: 'Watershed extent loaded!',
               });
             }
         })
         .catch(e => {
+            this.$set(this.viewingBasin, index, false)
+            this.$Notice.close(noticeName)
             console.log(e)
             console.log('流域范围拉取失败！')
-            this.$Message.error('流域提取失败！');
+            this.$Message.error('Watershed extraction failed!');
         });
       }
     },
 
 
+    applyFactorRecord(type, record, rowId) {
+      if (record == null || rowId == null) return
+      const fields = {}
+      const copyNameValues = (list) => {
+        if (!Array.isArray(list)) return
+        list.forEach(item => {
+          if (!item || item.name == null) return
+          if (type === 'Area') {
+            if (String(item.name).toLowerCase() === 'area' || fields.Area == null) fields.Area = item.value
+          } else {
+            fields[item.name] = item.value
+          }
+        })
+      }
+      if (Array.isArray(record)) {
+        copyNameValues(Array.isArray(record[0]) ? record[0] : record)
+      } else if (typeof record === 'object') {
+        const directTypes = ['Soil Properties', 'Climate', 'Permafrost', 'Glacier']
+        const sumTypes = ['Total GDP 2015', 'Human Footprint 2009', 'Nighttime Lights 2013', 'Population Count']
+        if (type === 'Area') {
+          fields.Area = record.area != null ? record.area : record.Area
+        } else if (!directTypes.includes(type) && (record.max !== undefined || record.min !== undefined || record.mean !== undefined)) {
+          fields[type + '_max'] = record.max
+          fields[type + '_min'] = record.min
+          fields[type + '_mean'] = record.mean
+          if (sumTypes.includes(type)) fields[type + '_sum'] = record.sum
+        } else {
+          Object.keys(record).forEach(key => {
+            if (key !== 'id' && key !== 'ID') fields[key] = record[key]
+          })
+        }
+      }
+      const row = this._reportRows[rowId] || { key: rowId, ID: rowId }
+      this.$set(this._reportRows, rowId, Object.assign({}, row, fields))
+    },
+    flushReportTable() {
+      const ids = Object.keys(this._reportRows).map(id => Number(id)).filter(id => !isNaN(id)).sort((a, b) => a - b)
+      this.data = ids.map(id => Object.assign({}, this._reportRows[id]))
+      this.tableloading2 = false
+      this.$nextTick(() => {
+        const table = this.$refs.table2
+        if (table && typeof table.handleResize === 'function') table.handleResize()
+      })
+    },
     viewTable(){
+      if (!this.reportReady) {
+        return;
+      }
       this.staticDataModal = true
       var _this = this
       console.log(this.basinRespons)
       console.log(this.polldataState)
+      // [修改说明] 仅完成提示时可能已把 complteAttributes 置 true，但表数据尚未拉取；
+      // 若报表为空则强制重新拉取，避免 View report 一直空白
+      if (this.basinRespons && (this.data == null || this.data.length === 0)) {
+        this.polldataState = false;
+        this.complteAttributes = false;
+        this.complte_TypeList = this.TypeList.map(() => 0);
+        this.data_f = [];
+        this._reportRows = {};
+      }
 
       // // columns初始化
       // const columns = [
@@ -3312,7 +3766,7 @@ export default {
           if(!this.complteAttributes){
             for (let [index, type] of this.TypeList.entries()) {
               // 数值型
-              if (type == "Human Footprint 2009" || type == "Total GDP 2015" || type == "Per Capita GDP 2015" || type == "HDI 2009" || type == "Nighttime Lights 2013" || type == "Road Density" || type == "Elevation" || type == "Slope" || type == "Area" || type == "NDVI" ||  type == "Porosity" ||  type == "LAI" ||  type == "EVI" ||  type == "ET" ||  type == "NPP" || type == "GPP" ||  type == "Subsurface Permeability" || type == "Population Count"|| type == "Population Density" || type == "Soil Properties") {
+              if (type == "Climate" || type == "Human Footprint 2009" || type == "Total GDP 2015" || type == "Per Capita GDP 2015" || type == "HDI 2009" || type == "Nighttime Lights 2013" || type == "Road Density" || type == "Elevation" || type == "Slope" || type == "Area" || type == "NDVI" ||  type == "Porosity" ||  type == "LAI" ||  type == "EVI" ||  type == "ET" ||  type == "NPP" || type == "GPP" ||  type == "Subsurface Permeability" || type == "Population Count"|| type == "Population Density" || type == "Soil Properties") {
                   // 已经拉取过的数据不继续请求后端拉取
                   if (this.complte_TypeList[index] == 1 && this.oldPOIdata && JSON.stringify(this.oldPOIdata) === JSON.stringify(this.POIdata)  && this.oldradius == this.radius && JSON.stringify(this.sourceSelectdata) === JSON.stringify(this.old_sourceSelectdata) && this.oldTypeList.length != 0 && this.containsArray(this.oldTypeList, this.TypeList)){
                       console.log(this.data)
@@ -3330,94 +3784,23 @@ export default {
                           console.log(res.data.errCode);
                           if (res.data.errCode == 200) {
                             this.basinRespons = true
-                            _this.$Notice.success({
-                              title: current_type + ' extraction completed!',
-                              duration: 0
-                            });
                             console.log(res.data)
-                            this.textDatas[type] = res.data.data
-                            this.textData[type] = res.data.data[this.pointSelect - 1]
+                            const payload = Array.isArray(res.data.data) ? res.data.data : []
+                            if (payload.length === 0 && this.POIdata && this.POIdata.length > 0) {
+                              console.log(current_type + ' result is empty, keep waiting')
+                              return
+                            }
+                            this.textDatas[type] = payload
+                            const pointIndex = Number(this.pointSelect) > 0 ? Number(this.pointSelect) - 1 : 0
+                            this.textData[type] = payload[pointIndex]
                             this.pointList = new Array(this.POIdata.length).fill(1).map((v, i) => ++i);
                             this.oldPOIdata = [...this.POIdata]
                             this.oldTypeList = [...this.TypeList]
                             this.oldradius = this.radius
 
-                            // 
-                            if (type == "Soil Properties"){
-                              var i = 1
-                              // 土壤分层属性
-                              const max = type + "_max"
-                              const min = type + "_min"
-                              const mean = type + "_mean"
-                              for (const a_textData of this.textDatas[type]){
-                                this.textData[type] = a_textData
-                                for (let key in this.textData[type]) {
-                                  console.log(this.textData[type][key]);
-                                  // 判断是否已经有这个id的属性记录
-                                  let exists = this.data_f.some(obj => obj.ID === i);
-                                  console.log(exists)
-                                  if(exists){
-                                    this.data_f[i - 1][key] = this.textData[type][key]
-                                  }
-                                  else{
-                                    this.data_f.push({
-                                      key: i,
-                                      ID: i,
-                                      [key]: this.textData[type][key],
-                                    });
-                                  }
-                                }
-                                i += 1
-                              }
-                              
-                            }
-                            else if(type == "Area"){
-                              var i = 1
-                              for (const textData of this.textDatas[type]) {
-                                console.log(textData);
-                                // 判断是否已经有这个id的属性记录
-                                let exists = this.data_f.some(obj => obj.ID === i);
-                                console.log(exists)
-                                if(exists){
-                                  this.data_f[i - 1]['Area'] = textData[0].value
-                                }
-                                else{
-                                  this.data_f.push({
-                                    key: i,
-                                    ID: i,
-                                    Area: textData[0].value,
-                                  });
-                                }
-                                i += 1
-                              }
-                            }
-                            else{
-                              var i = 1
-                              const max = type + "_max"
-                              const min = type + "_min"
-                              const mean = type + "_mean"
-                              for (const textData of this.textDatas[type]) {
-                                console.log(textData);
-                                // 判断是否已经有这个id的属性记录
-                                let exists = this.data_f.some(obj => obj.ID === i);
-                                console.log(exists)
-                                if(exists){
-                                  this.data_f[i - 1][max] = textData.max
-                                  this.data_f[i - 1][min] = textData.min
-                                  this.data_f[i - 1][mean] = textData.mean
-                                }
-                                else{
-                                  this.data_f.push({
-                                    key: i,
-                                    ID: i,
-                                    [max]: textData.max,
-                                    [min]: textData.min,
-                                    [mean]: textData.mean,
-                                  });
-                                }
-                                i += 1
-                              }
-                            }
+                            payload.forEach((record, recordIndex) => {
+                              this.applyFactorRecord(type, record, recordIndex + 1)
+                            })
                             
                             this.disabled = false;
                             this.loading = false;    
@@ -3427,22 +3810,38 @@ export default {
                             _this.$Notice.close('static')
                             this.$Notice.info({
                               name: 'static',
-                              title: "流域环境因子提取未完成！",
-                              duration: 0,
+                              title: "Watershed factor extraction not completed yet!",
+                              duration: 5,
                             });
                           }else {
+                            // [修改说明] 提取失败后停止轮询
+                            clearInterval(pollData);
+                            if (_this._viewTablePoll1) {
+                              clearInterval(_this._viewTablePoll1);
+                              _this._viewTablePoll1 = null;
+                            }
+                            _this.stopAttributeWaitPoll();
                             _this.$Notice.close('static')
                             this.$Notice.error({
-                              title: "流域环境因子提取失败！",
+                              title: "Watershed factor extraction failed!",
                               duration: 0,
                             });
                           }
                         })
                         .catch(err=>{
                           console.log(err);
+                          if (err && err.response) {
+                            return;
+                          }
+                          clearInterval(pollData);
+                          if (_this._viewTablePoll1) {
+                            clearInterval(_this._viewTablePoll1);
+                            _this._viewTablePoll1 = null;
+                          }
+                          _this.stopAttributeWaitPoll();
                           _this.$Notice.close('static')
                           this.$Notice.error({
-                              title: "流域环境因子提取失败！！",
+                              title: "Watershed factor extraction failed!",
                               duration: 0,
                             });
                         });
@@ -3466,53 +3865,32 @@ export default {
                         .then(res=>{
                           // console.log(res.data.errCode);
                           if (res.data.errCode == 200) {
-                            _this.$Notice.success({
-                              title: type + ' extraction completed!',
-                              duration: 0
-                            });
                             console.log(res.data.data)
-                            this.chartDatas[type] = res.data.data
-                            this.chartData[type] = res.data.data[this.pointSelect - 1]
+                            const payload = Array.isArray(res.data.data) ? res.data.data : []
+                            if (payload.length === 0 && this.POIdata && this.POIdata.length > 0) {
+                              console.log(type + ' result is empty, keep waiting')
+                              return
+                            }
+                            this.chartDatas[type] = payload
+                            const pointIndex = Number(this.pointSelect) > 0 ? Number(this.pointSelect) - 1 : 0
+                            this.chartData[type] = payload[pointIndex]
                             this.pointList = new Array(this.POIdata.length).fill(1).map((v, i) => ++i);
                             this.oldPOIdata = [...this.POIdata]
                             this.oldTypeList = [...this.TypeList]
                             this.oldradius = this.radius
 
-                            
-                            var i = 1
-                            for (const chartData of this.chartDatas[type]) {
-                              console.log(chartData);
-
-                              let exists = this.data_f.some(obj => obj.ID === i);
-                              console.log(exists)
-                              if(exists){
-                                for (const name_value of chartData) {
-                                  this.data_f[i - 1][name_value.name] = name_value.value
-                                }
+                            payload.forEach((record, recordIndex) => {
+                              const rowId = recordIndex + 1
+                              this.applyFactorRecord(type, record, rowId)
+                              const row = this._reportRows[rowId]
+                              const columns = this.variables[type]
+                              if (row && Array.isArray(columns)) {
+                                columns.forEach(col => {
+                                  if (row[col.key] == null || row[col.key] === '') row[col.key] = 0
+                                })
+                                this.$set(this._reportRows, rowId, Object.assign({}, row))
                               }
-                              else{
-                                const id_data = { 
-                                  key: i,
-                                  ID: i
-                                }
-                                const values = {}
-                                for (const name_value of chartData) {
-                                  values[name_value.name] = name_value.value
-                                }
-                                const merged = Object.assign({}, id_data, values);
-                                this.data_f.push(merged);
-                              }
-                              // 将空的类型的值赋值为0
-                              const haveValueType = chartData.map(obj => obj['name']);
-                              console.log(haveValueType)
-                              const allType = this.variables[type].map(obj => obj['key']);
-                              console.log(allType)
-                              const difference = allType.filter(element => haveValueType.indexOf(element) === -1);
-                              for (const name of difference) {
-                                this.data_f[i - 1][name] = 0
-                              }
-                              i += 1
-                            }
+                            })
 
                             this.complte_TypeList[index] = 1
 
@@ -3523,22 +3901,38 @@ export default {
                           }else if(res.data.errCode == 204){
                             this.$Notice.close('static')
                             this.$Notice.info({
-                              title: "流域环境因子提取未完成！",
-                              duration: 0,
+                              title: "Watershed factor extraction not completed yet!",
+                              duration: 5,
                             });
                           }else {
+                            // [修改说明] 提取失败后停止轮询
+                            clearInterval(pollData);
+                            if (_this._viewTablePoll1) {
+                              clearInterval(_this._viewTablePoll1);
+                              _this._viewTablePoll1 = null;
+                            }
+                            _this.stopAttributeWaitPoll();
                             this.$Notice.close('static')
                             this.$Notice.error({
-                              title: "流域环境因子提取失败！",
+                              title: "Watershed factor extraction failed!",
                               duration: 0,
                             });
                           }
                         })
                         .catch(err=>{
                           console.log(err);
+                          if (err && err.response) {
+                            return;
+                          }
+                          clearInterval(pollData);
+                          if (_this._viewTablePoll1) {
+                            clearInterval(_this._viewTablePoll1);
+                            _this._viewTablePoll1 = null;
+                          }
+                          _this.stopAttributeWaitPoll();
                           this.$Notice.close('static')
                           this.$Notice.error({
-                              title: "流域环境因子提取失败！！",
+                              title: "Watershed factor extraction failed!",
                               duration: 0,
                           });
                         });
@@ -3546,7 +3940,8 @@ export default {
               }
             }
           }
-        }, 5000); 
+        }, 5000);
+        this._viewTablePoll = pollData;
 
         // 轮询，数据完全拉取回来才渲染到表格中
         if(!this.complteAttributes){
@@ -3554,19 +3949,21 @@ export default {
             // 当所有属性都提取完成，才渲染表单
             if (this.complte_TypeList.every(element => element === 1)) {
               this.complteAttributes = true
-              this.$Notice.close('static')
-              _this.$Notice.success({
-                  title: 'watershed attributes extraction completed!',
-                  duration: 0,
-              });
-              // 清楚计时器
               clearInterval(pollData1);
-              this.data_f.forEach(function(a_data) {
-                _this.data.push(a_data)
-              }); 
-              this.tableloading2 = false
+              _this._viewTablePoll1 = null;
+              _this.flushReportTable()
+              if (!_this._attrNotified) {
+                _this._attrNotified = true
+                _this.$Notice.close('static')
+                _this.$Notice.success({
+                    name: 'attrDone',
+                    title: 'Watershed attributes extraction completed!',
+                    duration: 0,
+                });
+              }
             }
-          }, 1000); 
+          }, 1000);
+          this._viewTablePoll1 = pollData1;
         }
         
         console.log(this.data)
@@ -3574,7 +3971,7 @@ export default {
       else if(!this.basinRespons){
         _this.$Notice.info({
           name: 'static',
-          title: '正在提取流域，请稍候！',
+          title: 'Extracting watershed, please wait!',
           duration: 0
         });
       }else{
@@ -3585,14 +3982,63 @@ export default {
 
 
     static(){
+      if (this.extracting || !this.POIdata.length) {
+        return;
+      }
+      this.extracting = true;
+      this._basinLimitHit = false;
+      this._watershedRequestPending = false;
+      // [修改说明] 重复点击 Extract 时先清旧定时器，并重置表头/表数据，避免失败重试后列重复
+      if (this._extractTimer1) {
+        clearInterval(this._extractTimer1);
+        this._extractTimer1 = null;
+      }
+      if (this._extractPollData) {
+        clearInterval(this._extractPollData);
+        this._extractPollData = null;
+      }
+      if (this._attrWaitPoll) {
+        clearInterval(this._attrWaitPoll);
+        this._attrWaitPoll = null;
+      }
+      this.$Notice.close('attrDone');
+      this.$Notice.close('basinDone');
+      this._basinNotified = false
+      this._attrNotified = false
+      this._attrChecking = false
+      this.data = [];
+      this.data_f = [];
+      this._reportRows = {};
+      this.columns = [
+        {
+          title: 'ID',
+          key: 'ID',
+          align: 'center',
+          width: 50,
+          fixed: 'left',
+          sortable: true
+        },
+        {
+          title: 'Topographical',
+          align: 'center',
+          children: this.Topographical
+        },
+      ];
+
       this.basinRespons = false
+      this.reportReady = false
       this.polldataState = false
       this.complteAttributes = false
       this.complte_TypeList = this.TypeList.map(() => 0);
       this.complte_watershedList = this.POIdata.map(() => 0);
+      this.viewingBasin = {};
+      this.basinViewBounds = {};
+      if (this.drawingBasinLayerGroup) {
+        this.drawingBasinLayerGroup.clearLayers();
+      }
       
       //JSON数组转字符串
-      var dataStr = JSON.stringify(this.POIdata);
+      var dataStr = this.poiPayload(this.POIdata);
       console.log(dataStr);
 
       var _this = this;
@@ -3603,26 +4049,6 @@ export default {
             title: 'Extracting watershed, please wait!',
             duration: 0
         });
-
-        this.data = []
-        // columns初始化
-        const columns = [
-          {
-            title: 'ID',
-            key: 'ID',
-            align: 'center',
-            width: 50,
-            fixed: 'left',
-            sortable: true
-          },
-          {
-            title: 'Topographical',
-            align: 'center',
-            children: this.Topographical
-          },
-        ];
-        this.columns = columns
-
 
         let params1 = new URLSearchParams();
         params1.append("basinType", this.basinType);
@@ -3638,7 +4064,39 @@ export default {
         params1.append("username", sessionStorage.getItem('username'));
 
         // 一次请求所有个流域 不返回范围，在轮询时选择是否返回
-        request.post('/file/generateWatersheds', params1)
+        _this._watershedRequestPending = true
+        request.post('/file/generateWatersheds', params1).then(function (res) {
+          _this._watershedRequestPending = false
+          var rows = res && res.data ? res.data : null
+          if (!Array.isArray(rows)) {
+            _this.stopExtractAfterFailure('Lake watershed extraction failed. Please select another lake.')
+            return
+          }
+          var failed = rows.filter(function (item) { return item && item.extractFailed })
+          if (failed.length) {
+            _this.stopExtractAfterFailure(failed[0].message)
+            return
+          }
+          var limited = rows.filter(function (item) { return item && item.limitExceeded })
+          if (!limited.length) return
+          _this._basinLimitHit = true
+          if (_this._extractTimer1) {
+            clearInterval(_this._extractTimer1)
+            _this._extractTimer1 = null
+          }
+          if (_this._extractPollData) {
+            clearInterval(_this._extractPollData)
+            _this._extractPollData = null
+          }
+          _this.extracting = false
+          _this.basinRespons = false
+          _this.clearAllPoints()
+          _this.$Notice.close('basin')
+          _this.showBasinLimitNotice(limited[0].message)
+        }).catch(function () {
+          _this._watershedRequestPending = false
+          _this.stopExtractAfterFailure('Lake watershed extraction failed. Please select another lake.')
+        })
 
         // await request
         // .post('/file/generateWatershed', params1)
@@ -3709,60 +4167,60 @@ export default {
       // 轮询。每5秒更新请求一次
       console.log("轮询流域提取状态")
       var _this = this
-      var timer1 = window.setInterval(() => {
+      this._extractTimer1 = window.setInterval(() => {
         setTimeout( () =>{
-          var polling = new FormData();
-          var len = _this.POIdata.length
-          var lon = _this.POIdata[len - 1].lon
-          var lat = _this.POIdata[len - 1].lat
-          console.log(lon)
-          console.log(lat)
-          var lastprojectname = _this.projectName + "_" + lon + lat;
-          console.log(lastprojectname)
-          polling.append("projectname", lastprojectname);
-          polling.append("username", sessionStorage.getItem('username'));
-          polling.append('filepathandname',"data_prepare/spatial/basin.tif") //生成的最后一个文件是最后一个点的流域范围tif，以此作为子流域划分结束的标志
-          request.post("/Polling", polling)
-            .then(res=>{
-              console.log(res.data.errCode);
-              if (res.data.errCode == 200) {
-                // 清除定时器
-                clearInterval(timer1)
+          var points = _this.POIdata || []
+          if (!points.length) return
+          // 每个点的 basin.tif 都存在才算流域范围提取完成
+          var checks = points.map(function (point) {
+            var polling = new FormData();
+            polling.append("projectname", _this.pointFolderName(point.lon, point.lat));
+            polling.append("username", sessionStorage.getItem('username'));
+            polling.append('filepathandname', "data_prepare/spatial/basin.tif")
+            return request.post("/Polling", polling).then(function (res) {
+              return res && res.data ? res.data.errCode : 204
+            }).catch(function () {
+              return 204
+            })
+          })
+          Promise.all(checks).then(function (codes) {
+            console.log(codes)
+            if (_this._basinLimitHit) return
+            if (codes.every(function (code) { return code == 200 })) {
+                if (_this._watershedRequestPending) return
+                clearInterval(_this._extractTimer1)
+                _this._extractTimer1 = null
                 _this.basinRespons = true
                 _this.$Notice.close('basin')
-                _this.$Notice.success({
-                    title: 'Watershed extraction successful!',
-                    duration: 0
-                });
-                //添加流域范围图层
-                // _this.addGeoJSONToMap('subBasinLayer', JSON.stringify(res.data.data[0]), "red");
-                // _this.addGeoJSONToMap('streamLayer', JSON.stringify(res.data.data[1]), "blue");
-              }else if(res.data.errCode == 204){
-                // 继续轮询
-                console.log("继续轮询")
-              }else {
-                // 清除定时器
-                clearInterval(timer1)
-                this.$Notice.success({
-                  title: "流域提取失败！",
+                if (!_this._basinNotified) {
+                  _this._basinNotified = true
+                  _this.$Notice.success({
+                      name: 'basinDone',
+                      title: 'Watershed extraction completed!',
+                      duration: 0
+                  });
+                }
+            } else if (codes.some(function (code) { return code != 200 && code != 204 })) {
+                clearInterval(_this._extractTimer1)
+                _this._extractTimer1 = null
+                _this.extracting = false
+                _this.$Notice.error({
+                  title: "Watershed extraction failed!",
                   duration: 0,
                 });
-              }
-            })
-            .catch(err=>{
-              console.log(err);
-              confirm('流域提取失败！!');
-              // 清除定时器
-              clearInterval(timer1)
-            });
+            } else {
+                console.log("继续轮询")
+            }
+          })
         }, 0);
       }, 5000);
 
-      const pollData = setInterval(() => {
+      this._extractPollData = setInterval(() => {
         // 当流域范围提取完成后请求后端提取流域属性
         if (this.basinRespons) {
           // 清楚计时器
-          clearInterval(pollData);
+          clearInterval(this._extractPollData);
+          this._extractPollData = null;
 
           _this.$Notice.info({
             name: 'static',
@@ -3771,6 +4229,22 @@ export default {
           });
           
           console.log(this.TypeList)
+          // [修改说明] 重建表头后再按 TypeList 追加列，避免重复 Extract 导致列重复
+          this.columns = [
+            {
+              title: 'ID',
+              key: 'ID',
+              align: 'center',
+              width: 50,
+              fixed: 'left',
+              sortable: true
+            },
+            {
+              title: 'Topographical',
+              align: 'center',
+              children: this.Topographical
+            },
+          ];
           // 显示要展示的环境因子图表，并请求后端计算环境因子
           for (let type of this.TypeList) {
             console.log(type)
@@ -3778,7 +4252,7 @@ export default {
             if (type == "Elevation" || type == "Slope" || type == "Area"){
 
             }
-            else{
+            else if (!this.columns.some(col => col.title === type)){
               this.columns.push({
                 title:  type,
                 align: 'center',
@@ -3787,7 +4261,7 @@ export default {
             }
 
             // 数值型
-            if (type == "Human Footprint 2009" || type == "Total GDP 2015" || type == "Per Capita GDP 2015" || type == "HDI 2009" || type == "Nighttime Lights 2013" || type == "Road Density" || type == "Elevation" || type == "Slope" || type == "Area" || type == "NDVI" ||  type == "Porosity" ||  type == "LAI" ||  type == "EVI" ||  type == "ET" ||  type == "NPP" ||  type == "GPP" ||  type == "Subsurface Permeability" || type == "Population Count"|| type == "Population Density"|| type == "Soil Properties") {
+            if (type == "Climate" || type == "Human Footprint 2009" || type == "Total GDP 2015" || type == "Per Capita GDP 2015" || type == "HDI 2009" || type == "Nighttime Lights 2013" || type == "Road Density" || type == "Elevation" || type == "Slope" || type == "Area" || type == "NDVI" ||  type == "Porosity" ||  type == "LAI" ||  type == "EVI" ||  type == "ET" ||  type == "NPP" ||  type == "GPP" ||  type == "Subsurface Permeability" || type == "Population Count"|| type == "Population Density"|| type == "Soil Properties") {
                 if (this.oldPOIdata && JSON.stringify(this.oldPOIdata) === JSON.stringify(this.POIdata) && this.textDatas[type].length != 0 && JSON.stringify(this.sourceSelectdata) === JSON.stringify(this.old_sourceSelectdata)){
                     this.textData[type] = this.textDatas[type][this.pointSelect - 1]
                     console.log(this.textData[type])
@@ -3850,7 +4324,7 @@ export default {
                     params.append("pointdata", dataStr);
                     params.append("projectName", this.projectName);
                     params.append("username", sessionStorage.getItem('username'));
-                    request.post('/file/statisticsNDVI', params)
+                    request.post('/file/statisticsNDVI', params).catch(() => {})
                 }
             }
             //类型
@@ -3934,12 +4408,94 @@ export default {
                     params.append("pointdata", dataStr);
                     params.append("projectName", this.projectName);
                     params.append("username", sessionStorage.getItem('username'));
-                    request.post('/file/statisticsLandUseSta', params)  
+                    request.post('/file/statisticsLandUseSta', params).catch(() => {})
                 }
             }
           }
+          // [修改说明] 提交属性计算后自动轮询结果文件，完成后永久提示
+          this.waitAttributeExtractionDone();
         }
       }, 10000); // 每隔10秒检查一次，是否发送计算流域属性请求
+    },
+    // [修改说明] 停止属性结果等待轮询
+    stopAttributeWaitPoll() {
+      if (this._attrWaitPoll) {
+        clearInterval(this._attrWaitPoll);
+        this._attrWaitPoll = null;
+      }
+      if (this._extractPollData) {
+        clearInterval(this._extractPollData);
+        this._extractPollData = null;
+      }
+      if (this._extractTimer1) {
+        clearInterval(this._extractTimer1);
+        this._extractTimer1 = null;
+      }
+      if (this._viewTablePoll) {
+        clearInterval(this._viewTablePoll);
+        this._viewTablePoll = null;
+      }
+      if (this._viewTablePoll1) {
+        clearInterval(this._viewTablePoll1);
+        this._viewTablePoll1 = null;
+      }
+    },
+    // 结果文件没生成前，轮询出现 500/502 只表示网关或后端仍忙，继续等，不当成提取失败
+    waitAttributeExtractionDone() {
+      this.stopAttributeWaitPoll();
+      const _this = this;
+      this._attrWaitPoll = setInterval(() => {
+        if (_this._attrNotified || _this._attrChecking) return;
+        if (!_this.TypeList || _this.TypeList.length === 0) {
+          return;
+        }
+        _this._attrChecking = true
+        const checks = _this.TypeList.map((type) => {
+          const polling = new FormData();
+          polling.append("projectname", _this.projectName);
+          polling.append("username", sessionStorage.getItem('username'));
+          polling.append('filepathandname', "data_prepare/spatial/" + type + "Static.txt");
+          return request.post("/Polling", polling)
+            .then(res => {
+              if (!res || !res.data) return 'pending';
+              if (res.data.errCode == 200) return 'ok';
+              if (res.data.errCode == 204) return 'pending';
+              return 'fail';
+            })
+            .catch(() => 'pending');
+        });
+        Promise.all(checks).then((results) => {
+          if (_this._attrNotified) return;
+          if (results.some(r => r === 'fail')) {
+            _this.stopAttributeWaitPoll();
+            _this.$Notice.close('static');
+            _this.extracting = false;
+            _this.$Notice.error({
+              name: 'attrDone',
+              title: 'Watershed factor extraction failed!',
+              duration: 0
+            });
+            return;
+          }
+          if (results.length > 0 && results.every(r => r === 'ok')) {
+            _this._attrNotified = true
+            clearInterval(_this._attrWaitPoll);
+            _this._attrWaitPoll = null;
+            _this.extracting = false;
+            _this.reportReady = true;
+            // 结果文件已就绪。表数据仍由 View report 拉取。完成提示只弹一次
+            _this.$Notice.close('static');
+            _this.$Notice.close('attrDone');
+            _this.$Notice.success({
+              name: 'attrDone',
+              title: 'Watershed attributes extraction completed!',
+              duration: 0
+            });
+          }
+        }).finally(() => {
+          _this._attrChecking = false
+        });
+      }, 5000);
     },
 
     exportData (type) {
@@ -3959,7 +4515,55 @@ export default {
                 data: this.data7.filter((data, index) => index < 4)
             });
         }
-    },   
+    },
+    async exportShpData() {
+      try {
+        const params1 = new URLSearchParams();
+        params1.append("projectname1", this.projectName);
+        params1.append("username1", sessionStorage.getItem('username'));
+
+        const packResponse = await request.post('/file/DownloadBasinshps', params1);
+
+        if (packResponse.data.errCode !== 200) {
+          this.$Message.error({
+            content: 'File packaging failed!',
+            duration: 5
+          });
+          return;
+        }
+
+        this.$Message.success({
+          content: 'File packaging succeeded!',
+          duration: 5
+        });
+
+        const params2 = new URLSearchParams();
+        params2.append("filename", "basin_shp");
+        params2.append("projectname1", this.projectName);
+        params2.append("username1", sessionStorage.getItem('username'));
+
+        request.post("/file/downloadBasinshps", params2, {
+              responseType: 'blob'
+            },
+          )
+          .then(res => {
+            var fileName = "basin_shp.zip";
+            var fileURL = window.URL.createObjectURL(new Blob([res.data], { type: 'application/zip' }));
+            var fileLink = document.createElement('a');
+            fileLink.href = fileURL;
+            fileLink.setAttribute('download', fileName);
+            document.body.appendChild(fileLink);
+            fileLink.click();
+            window.URL.revokeObjectURL(fileURL);
+          })
+          .catch(e => {
+            this.$Notice.error('Failed to download the file');
+          })
+        } catch (error) {
+          console.error(error);
+          this.$Message.error('Operation failed.');
+        }
+    },
 
 
     //1:基础数据；2：环境因子
@@ -4198,6 +4802,26 @@ export default {
 .cross-cursor {
   cursor: crosshair !important;
 
+}
+
+.ivu-table td.factor-cell .ivu-table-cell {
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.view-basin-boundary {
+  filter:
+    drop-shadow(1px 0 0 #333) drop-shadow(-1px 0 0 #333) drop-shadow(0 1px 0 #333) drop-shadow(0 -1px 0 #333);
+}
+
+.poi-dot {
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.poi-dot-lake {
+  background: #2e7d32;
 }
 
 .demo-spin-icon-load {

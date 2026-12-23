@@ -2,13 +2,16 @@
   <div class="layout">
     <Header>
       <Menu mode="horizontal" theme="dark" active-name="1">
-        <div class="layout-logo"></div>
+        <div class="layout-logo">
+          
+          AnyBasin-Attr
+        </div>
         <div class="layout-nav">
-            <div class="user">
+            <!-- <div class="user">
               <Dropdown>
                 <Avatar icon="ios-person" /> 
                 <a href="javascript:void(0)" style="color: #D3CEDF;">
-                  <span style="margin-left: 3px;">User</span>
+                  <span style="margin-left: 3px;">用户中心</span>
                   <Icon type="ios-arrow-down"></Icon>
                 </a>
                 <DropdownMenu slot="list">
@@ -22,8 +25,8 @@
               </Dropdown>
             </div>
             <div class="logout" >
-                <span style="cursor:pointer;" @click="confirmLogout">Log out</span> 
-            </div>
+                <span style="cursor:pointer;" @click="confirmLogout">退出登录</span> 
+            </div> -->
         </div>
       </Menu>
     </Header>
@@ -38,33 +41,33 @@
           <calibration-model :caliModelShow.sync="caliModelShow"></calibration-model> -->
           <GeoDataShowControl></GeoDataShowControl>  
           <!-- 修改密码页面 -->
-          <Drawer title="修改密码" v-model="isShowEditPassword" width="400" :mask-closable="false" :styles="editPasswordStyle"
+          <Drawer title="Change password" v-model="isShowEditPassword" width="400" :mask-closable="false" :styles="editPasswordStyle"
                   :inner="true" :transfer="false" style="z-index:9998">
             <div>
-              <Form ref="formEditPassword" :model="formEditPassword" :rules="formEditPasswordRules" :label-width="100">
-                <FormItem prop="password" label="输入旧密码">
-                  <Input type="password" v-model="formEditPassword.oldPassword" placeholder="输入旧密码">
+              <Form ref="formEditPassword" :model="formEditPassword" :rules="formEditPasswordRules" :label-width="140">
+                <FormItem prop="password" label="Current password">
+                  <Input type="password" v-model="formEditPassword.oldPassword" placeholder="Enter current password">
                     <Icon type="ios-lock-outline" slot="prepend"></Icon>
                   </Input>
                 </FormItem>
-                <FormItem prop="confirmPwd" label="输入新密码">
-                  <Input type="password" v-model="formEditPassword.newPassword" placeholder="请输入新密码">
+                <FormItem prop="confirmPwd" label="New password">
+                  <Input type="password" v-model="formEditPassword.newPassword" placeholder="Enter new password">
                     <Icon type="ios-lock-outline" slot="prepend"></Icon>
                   </Input>
                 </FormItem>
-                <FormItem prop="confirmPwd" label="确认新密码">
-                  <Input type="password" v-model="formEditPassword.confirmNewPwd" placeholder="请输入新密码">
+                <FormItem prop="confirmPwd" label="Confirm password">
+                  <Input type="password" v-model="formEditPassword.confirmNewPwd" placeholder="Enter new password again">
                     <Icon type="ios-lock-outline" slot="prepend"></Icon>
                   </Input>
                 </FormItem>
                 <div class="edit-password-button">
-                  <Button type="success" ghost @click="handleSubmitEitdPwd('formEditPassword')">确定</Button>
-                  <Button type="error" ghost @click="cancelEitdPwd">取消</Button>
+                  <Button type="success" ghost @click="handleSubmitEitdPwd('formEditPassword')">OK</Button>
+                  <Button type="error" ghost @click="cancelEitdPwd">Cancel</Button>
                 </div>
               </Form>
             </div>
           </Drawer>
-          <Drawer title="工程项目管理" v-model="isShowProjectManagement" width="400" :mask-closable="false" :styles="editPasswordStyle"
+          <Drawer title="Projects" v-model="isShowProjectManagement" width="400" :mask-closable="false" :styles="editPasswordStyle"
                   :inner="true" :transfer="false" style="z-index:9998">
             <div>
               <!--<h2>根据创建时间查询项目</h2>
@@ -74,9 +77,9 @@
               <table>
                 <thead>
                   <tr>
-                    <th>创建时间</th>
-                    <th>项目名称</th>
-                    <th>操作</th>
+                    <th>Created</th>
+                    <th>Project</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -84,8 +87,8 @@
                     <td>{{ item.createTime }}</td>
                     <td>{{ item.projectname }}</td>
                     <td>
-                      <button @click="downloadItem(index)" class="button-cell">下载</button>
-                      <button @click="deleteItem(index)">删除</button>
+                      <button @click="downloadItem(index)" class="button-cell">Download</button>
+                      <button @click="deleteItem(index)">Delete</button>
                     </td>
                   </tr>
                 </tbody>
@@ -101,14 +104,14 @@
     <Modal v-model="isShowLogout" :mask-closable="false" width="320">
       <p slot="header" class="logout-model-header">
           <Icon type="ios-information-circle"></Icon>
-          <span>退出登录提示</span>
+          <span>Log out</span>
       </p>
       <div class="logout-model-text">
-        <span >是否退出登录？</span>
+        <span >Log out now?</span>
       </div>
       <div slot="footer" class="logout-model-btn">
-        <Button type="primary" ghost @click="cancelLogout">取消</Button>
-        <Button type="error" ghost @click="logout">退出</Button>
+        <Button type="primary" ghost @click="cancelLogout">Cancel</Button>
+        <Button type="error" ghost @click="logout">Log out</Button>
       </div>
     </Modal>
   </div>
@@ -121,28 +124,58 @@ import GeoDataShowControl from '../control/GeoDataShowControl.vue'
 import loginVue from '../../views/user/login'
 import {request} from "@/network/request";
 import axios from 'axios';
+// [修改说明] 引入 MD5：改密提交前对旧/新密码做摘要，避免明文传输
+import md5 from "@/utils/md5";
+import { englishMessage } from "@/utils/englishMessage";
     export default {
       name:'SideBar',
       // components:{MapView,GeoDataShowControl, BasinShow, CreateModel, RunModel,CalibrationModel},
       components:{MapView,GeoDataShowControl},
       data(){
+        // [修改说明] 密码强度规则与注册页保持一致：
+        // 原规则：长度6-20，字母/数字/标点至少两种
+        // 新规则：长度8-20；大写、小写、数字、特殊字符中至少三种；禁止空格与中文
+        // const validatePassword = (rule, value, callback) =>{
+        //   if (value) {
+        //     if (value.length<6){
+        //       callback(new Error('密码长度应多于6位'))
+        //     } else if(value.length>16){
+        //       callback(new Error('密码长度应少于20位'))
+        //     } else if (!value.match(/^(?![\d]+$)(?![a-zA-Z]+$)(?![^\da-zA-Z]+$)([^\u4e00-\u9fa5\s]){6,20}$/)) {
+        //       callback(new Error('字母、数字和标点符号（除空格）至少包含两种'))
+        //     } else{
+        //         callback()
+        //     }
+        //   }
+        // };
         const validatePassword = (rule, value, callback) =>{
           if (value) {
-            if (value.length<6){
-              callback(new Error('密码长度应多于6位'))
-            } else if(value.length>16){
-              callback(new Error('密码长度应少于20位'))
-            } else if (!value.match(/^(?![\d]+$)(?![a-zA-Z]+$)(?![^\da-zA-Z]+$)([^\u4e00-\u9fa5\s]){6,20}$/)) {
-              callback(new Error('字母、数字和标点符号（除空格）至少包含两种'))
-            } else{
+            if (value.length < 8) {
+              callback(new Error('Password must be at least 8 characters'))
+            } else if (value.length > 20) {
+              callback(new Error('Password must be no more than 20 characters'))
+            } else if (/\s/.test(value) || /[\u4e00-\u9fa5]/.test(value)) {
+              callback(new Error('Password cannot contain spaces or Chinese characters'))
+            } else {
+              let types = 0;
+              if (/[A-Z]/.test(value)) types++;
+              if (/[a-z]/.test(value)) types++;
+              if (/\d/.test(value)) types++;
+              if (/[^A-Za-z0-9]/.test(value)) types++;
+              if (types < 3) {
+                callback(new Error('Use at least three of: uppercase, lowercase, digit, symbol'))
+              } else {
                 callback()
+              }
             }
           }
         };
         const validateConfirmPassword = (rule, value, callback) =>{
           if (value) {
-            if (value !== this.formSignup.newPassword){
-              callback(new Error('两次输入新密码不一致'))
+            // [修改说明] 原误写 this.formSignup.newPassword，已改为 formEditPassword
+            // if (value !== this.formSignup.newPassword){
+            if (value !== this.formEditPassword.newPassword){
+              callback(new Error('The two passwords do not match'))
             } else{
                 callback()
             }
@@ -165,11 +198,11 @@ import axios from 'axios';
           },
           formEditPasswordRules:{
             newPassword: [
-              { required: true, message: '输入新密码', trigger: 'blur' },
+              { required: true, message: 'Enter a new password', trigger: 'blur' },
               { type: 'string', validator: validatePassword, trigger: 'blur', }
             ],
             confirmNewPwd: [
-              { required: true, message: '再次输入新密码', trigger: 'blur' },
+              { required: true, message: 'Enter the new password again', trigger: 'blur' },
               { type: 'string', validator: validateConfirmPassword, trigger: 'blur', }
             ]
           },
@@ -182,16 +215,16 @@ import axios from 'axios';
           isShowProjectManagement:false,
           projectTableColumns:[
             {
-                title: '创建时间',
+                title: 'Created',
                 key: 'createTime',
                 sortable: true
             },
             {
-                title: '项目名称',
+                title: 'Project',
                 key: 'projectname'
             },
             {
-                title: '操作',
+                title: 'Action',
                 key: 'option'
             }
           ],
@@ -220,8 +253,11 @@ import axios from 'axios';
           const username=this.tableData[index].username;
           const projectname=this.tableData[index].projectname;
           const xhr = new XMLHttpRequest();
-          xhr.open("GET", "http://localhost:8888/api/project/downloadProjectZip?username="+username+"&projectname="+projectname, true);
+          xhr.open("GET", (process.env.VUE_APP_BASE_API || "/api") + "/project/downloadProjectZip?username=" + encodeURIComponent(username) + "&projectname=" + encodeURIComponent(projectname), true);
           xhr.responseType = "blob"; // Set the response type to blob
+          if (localStorage.getItem("mytoken")) {
+            xhr.setRequestHeader("Authorization", localStorage.getItem("mytoken"));
+          }
 
           xhr.onload = () => {
             if (xhr.status === 200) {
@@ -255,8 +291,8 @@ import axios from 'axios';
           .then(res=>{
             if (res.data.errCode === 200) {
               this.$Notice.success({
-                title: '删除成功',
-                duration: 10
+                title: 'Deleted',
+                duration: 5
               })
               //const jsonResponse ='[{"createTime":"Data 1","projectname":"Data 2"},{"createTime":"Data 3","projectname":"Data 4"}]';
               const jsonResponse=res.data.data;
@@ -265,13 +301,13 @@ import axios from 'axios';
               this.projectTableData = res.data.data;
             } else {
               this.$Notice.error({
-                title: '删除失败',
-                duration:10
+                title: 'Delete failed',
+                duration: 5
               });
             }
           }).catch(e => {
               this.$Notice.error({
-                title: '删除失败',
+                title: 'Delete failed',
                 // desc: '失败原因： ' + res.data.errMsg,
               });
           }),
@@ -294,8 +330,8 @@ import axios from 'axios';
             .then(res=>{
               if (res.data.errCode === 200) {
                 this.$Message.success({
-                  content: '退出登录！',
-                  duration: 10
+                  content: 'Logged out',
+                  duration: 5
                 })
                 localStorage.setItem('mytoken', '')
                 this.$router.push({name:'Login'})
@@ -304,14 +340,14 @@ import axios from 'axios';
                 // this.$router.go(-1)
               }else {
                 this.$Message.error({
-                  content: '登录信息已过期',
-                  duration:10
+                  content: 'Login has expired',
+                  duration: 5
                 });
                 this.$router.push({name:'Login'})
               }
             }).catch(e => {
                 this.$Message.error({
-                  title: '登录信息已过期',
+                  title: 'Login has expired',
                 });
                 this.$router.push({name:'Login'})
             })
@@ -322,10 +358,14 @@ import axios from 'axios';
         handleSubmitEitdPwd(name) {
           this.$refs[name].validate((valid) => {
             if (valid) {
+              // [修改说明] 原：password/newPassword 直接传明文
+              // 现：均先 MD5 再提交，与注册/登录一致
               var paramObj = {
                   username: this.username,
-                  password: this.formEditPassword.oldPassword,
-                  newPassword: this.formEditPassword.newPassword
+                  // password: this.formEditPassword.oldPassword,
+                  // newPassword: this.formEditPassword.newPassword
+                  password: md5(this.formEditPassword.oldPassword),
+                  newPassword: md5(this.formEditPassword.newPassword)
                 };
               var options = {
                 headers: {
@@ -338,22 +378,22 @@ import axios from 'axios';
               .then(res=>{
                 if (res.data.errCode === 200) {
                   this.$Message.success({
-                    content: '密码修改成功',
-                    duration: 10
+                    content: 'Password updated',
+                    duration: 5
                   })
                   this.$router.push({name:'Login'})
                 } else if (res.data.errCode === 401){
                   this.$Notice.error({
-                    title: '密码修改失败',
-                    desc: "用户登录信息失效",
-                    duration:10
+                    title: 'Password update failed',
+                    desc: "Login is no longer valid",
+                    duration: 5
                   });
                   this.$router.push({name:'Login'})
                 } else {
                   this.$Notice.error({
-                    title: '密码修改失败',
-                    desc: '失败原因： ' + res.data.errMsg,
-                    duration:10
+                    title: 'Password update failed',
+                    desc: 'Reason: ' + englishMessage(res.data.errMsg),
+                    duration: 5
                   });
                   this.formEditPassword.oldPassword = ''
                   this.formEditPassword.newPassword = ''
@@ -361,12 +401,12 @@ import axios from 'axios';
                 }
               }).catch(e => {
                   this.$Notice.error({
-                    title: '密码修改失败',
-                    desc: '失败原因： ' + res.data.errMsg,
+                    title: 'Password update failed',
+                    desc: 'Reason: ' + englishMessage(res.data.errMsg),
                   });
               })
             } else {
-              this.$Message.error('密码校验未通过!');
+              this.$Message.error('Password is invalid!');
             }
           })
         },
@@ -410,8 +450,8 @@ import axios from 'axios';
           .then(res=>{
             if (res.data.errCode === 200) {
               this.$Notice.success({
-                title: '项目查询成功',
-                duration: 10
+                title: 'Projects loaded',
+                duration: 5
               })
               //const jsonResponse ='[{"createTime":"Data 1","projectname":"Data 2"},{"createTime":"Data 3","projectname":"Data 4"}]';
               const jsonResponse=res.data.data;
@@ -420,13 +460,13 @@ import axios from 'axios';
               //this.projectTableData = res.data.data;
             } else {
               this.$Notice.error({
-                title: '项目查询失败',
-                duration:10
+                title: 'Failed to load projects',
+                duration: 5
               });
             }
           }).catch(e => {
               this.$Notice.error({
-                title: '项目查询失败',
+                title: 'Failed to load projects',
                 // desc: '失败原因： ' + res.data.errMsg,
               });
           })
@@ -450,19 +490,19 @@ import axios from 'axios';
           .then(res=>{
             if (res.data.errCode === 200) {
               this.$Notice.success({
-                title: '项目查询成功',
-                duration: 10
+                title: 'Projects loaded',
+                duration: 5
               })
               this.projectTableData = res.data.data;
             } else {
               this.$Notice.error({
-                title: '项目查询失败',
-                duration:10
+                title: 'Failed to load projects',
+                duration: 5
               });
             }
           }).catch(e => {
               this.$Notice.error({
-                title: '项目查询失败',
+                title: 'Failed to load projects',
                 // desc: '失败原因： ' + res.data.errMsg,
               });
           })
@@ -481,14 +521,19 @@ import axios from 'axios';
       overflow: hidden;
     }
     .layout-logo{
-      width: 100px;
-      height: 30px;
-      background: #dedfaa;
+      width: auto;
+      height: 60px;
+      /* background: #dedfaa; */
       border-radius: 3px;
       float: left;
       position: relative;
-      top: 15px;
+      top: 0;
       left: 20px;
+      line-height: 60px;
+      font-size: 22px;
+      font-weight: 600;
+      color: white;
+      white-space: nowrap;
     }
     .layout-nav{
       width: 270px;

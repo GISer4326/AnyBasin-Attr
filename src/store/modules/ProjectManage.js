@@ -29,28 +29,18 @@ const state = () => ({
       label: 'MODIS-500m'
     }
   ],
-  fieldMapList: [
-    //{
-    //  value: 'ESA_CCI_300m',
-    //  label: 'ESA-CCI-300m'
-    //},
-    //{
-    //  value: 'GLC',
-    //  label: 'GLC'
-    //},
-  ],
   overlayRangeList: [
     {
       value: 'all',
-      label: 'All types'
+      label: '全部类型'
     },
     {
       value: 'glacier',
-      label: 'Glacier'
+      label: '冰川'
     },
     {
       value: 'exclusion_glacier',
-      label: 'Except for glacier'
+      label: '除冰川'
     },
 
   ],
@@ -80,20 +70,24 @@ const state = () => ({
     //  label: 'meteo-2'
     //},
   ],
-  observedDataList: [{
-      value: 'AI',
-      label: 'LSTM'
-    },
+  observedDataList: [
+
   ],
-  rainfallList: [],
-  QList: [],
-  dateList: [],
-  //ai相关
-  ai_rainfallList:[],
-  ai_QList:[],
-  ai_dateList:[],
-  DOCList: [],
-  POIList: [],
+  rainfallList: [
+
+  ],
+  QList: [
+
+  ],
+  dateList: [
+
+  ],
+  DOCList: [
+
+  ],
+  POIList: [
+
+  ],
   POISelect: "",
   AttributeSelect: "",
 })
@@ -102,23 +96,14 @@ const getters = {
   projectName: state => state.projectName,
   soilMapList: state => state.soilMapList,
   landuseMapList: state => state.landuseMapList,
-  fieldMapList: state => state.fieldMapList,
-
-
   overlayRangeList: state => state.overlayRangeList,
   DEMList: state => state.DEMList,
   meteoDataList: state => state.meteoDataList,
   rainDataList: state => state.rainDataList,
-
   observedDataList: state => state.observedDataList,
   rainfallList: state => state.rainfallList,
   QList: state => state.QList,
   dateList: state => state.dateList,
-
-  ai_rainfallList: state => state.ai_rainfallList,
-  ai_QList: state => state.ai_QList,
-  ai_dateList: state => state.ai_dateList,
-
   DOCList: state => state.DOCList,
   POIList: state => state.POIList,
   POISelect: state => state.POISelect,
@@ -135,12 +120,6 @@ const mutations = {
   SET_LANDUSE_MAPLIST(state, name) {
     state.landuseMapList = name;
   },
-  SET_FIELD_MAPLIST(state, name) {
-    state.fieldMapList = name;
-  },
-
-
-
   SET_OVERLAYRANGE_LIST(state, name) {
     state.overlayRangeList = name;
   },
@@ -165,17 +144,6 @@ const mutations = {
   SET_DATE_LIST(state, name) {
     state.dateList = name;
   },
-  // AI径流预测相关
-  SET_AI_RAINFALL_LIST(state, name) {
-    state.ai_rainfallList = name;
-  },
-  SET_AI_Q_LIST(state, name) {
-    state.ai_QList = name;
-  },
-  SET_AI_DATE_LIST(state, name) {
-    state.ai_dateList = name;
-  },
-  
   SET_DOC_LIST(state, name) {
     state.DOCList = name;
   },

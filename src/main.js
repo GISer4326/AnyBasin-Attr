@@ -31,6 +31,9 @@ Vue.prototype.$ = $
 Vue.config.productionTip = false
 // Vue.prototype.$L=L
 Vue.use(ViewUI)
+// [修改说明] 统一信息弹窗默认显示 5 秒
+Vue.prototype.$Message.config({ duration: 5 })
+Vue.prototype.$Notice.config({ duration: 5 })
 Vue.use(L)
 // 按需引入 echarts 5.x
 import echarts from './plugin/echartsUI'

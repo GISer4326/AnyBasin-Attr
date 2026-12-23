@@ -10,11 +10,16 @@ import axios from 'axios'
 import router from '../router/index'
 import store from "@/store/index";
 
+
+
+axios.defaults.retry = 20;  // 重试次数
+axios.defaults.retryDelay = 10000; // 重试间隙
+
 // export function request(config, success, failure) {
 //1.创建axios的实例
 const request = axios.create({
   baseURL: process.env.VUE_APP_BASE_API,
-  timeout: 1000*3600,
+  timeout: 1000 * 60 * 60 * 24, //一天
 })
 
 //设置axios，配置请求拦截器
@@ -51,12 +56,33 @@ request.interceptors.response.use(
   }, 
   error => {
     //当token过期时，获取错误信息，并清除本地存储的过期token
-    if(error.response.status == 401){
-      localStorage.removeItem('mytoken')
-      store.commit("SET_TOKEN_STATUS",'')
-      //跳转到登录组件
-      router.push('/login')   
+    //重新发送请求设置
+    const config = error.config;
+    if (!config || !config.retry) {
+      console.log("config为空")
+      return Promise.reject(error);
     }
+
+   
+    config.retry--; // 减少重试次数
+    console.log("重新发送请求")
+    // return request(config);
+    
+
+    // if (error.code === 'ECONNABORTED' && error.message.indexOf('timeout') !== -1) {
+    //   config.retry--; // 减少重试次数
+    //   console.log("重新发送请求")
+    //   return request(config);
+    // }
+    // return Promise.reject(error)
+    
+
+    // if(error.response.status == 401){
+    //   localStorage.removeItem('mytoken')
+    //   store.commit("SET_TOKEN_STATUS",'')
+    //   //跳转到登录组件
+    //   router.push('/login')   
+    // }
     return Promise.reject(error);
   });
 

@@ -19,12 +19,12 @@ import { eventBus } from "../network/eventBus"; // 导入事件总线
 import icon from 'leaflet/dist/images/marker-icon.png';
 import iconShadow from 'leaflet/dist/images/marker-shadow.png';
 import "@/assets/js/leaflet.groupedlayercontrol.js";
+import { createGaodeBasemap } from "@/assets/js/gaodeBasemap";
 
 export default {
   name: 'MapView',
   data() {
     return {
-
       geoserverBaseUrl: process.env.VUE_APP_GEOSERVER_BASE_URL, // 动态读取环境变量
 
       cursorStyle: "pointer", // 初始样式为默认指针
@@ -32,7 +32,6 @@ export default {
       mapEl: null,
       baseLayers: null,
       drawingLayerGroup: null,
-      mapKeyTDU: "56b0c218a6c4020cd38b5fc2be7c6202",
     }
   },
   created() {
@@ -44,6 +43,19 @@ export default {
     this.initController();
     this.initLayers();
     this.listenDraw();
+    // [修改说明] 与 front 一致：挂载后强制刷新尺寸并定位到 [35,105]/4
+    this.$nextTick(() => {
+      if (this.mapEl) {
+        this.mapEl.invalidateSize();
+        this.mapEl.setView([35, 105], 4);
+      }
+      setTimeout(() => {
+        if (this.mapEl) {
+          this.mapEl.invalidateSize();
+          this.mapEl.setView([35, 105], 4);
+        }
+      }, 200);
+    });
   },
   updated() {
     // this.$nextTick(() => {
@@ -53,19 +65,28 @@ export default {
   },
   methods: {
     changeCursorStyleforCrosshair() {
-      // 当接收到自定义事件时，更改鼠标指针样式为十字
       this.cursorStyle = "crosshair";
+      if (this.mapEl) {
+        const el = this.mapEl.getContainer();
+        L.DomUtil.addClass(el, 'crosshair-cursor-enabled');
+        el.style.cursor = 'crosshair';
+      }
     },
     changeCursorStyleforPointer() {
-      // 当接收到自定义事件时，更改鼠标指针样式为默认
       this.cursorStyle = "pointer";
+      if (this.mapEl) {
+        const el = this.mapEl.getContainer();
+        L.DomUtil.removeClass(el, 'crosshair-cursor-enabled');
+        el.style.cursor = '';
+      }
     },
     initMap() {
+      // Web Mercator map. Gaode tiles are shifted back to WGS84 so overlays stay aligned.
       this.mapEl = L.map('leafletMap', {
-        maxZoom:20,
-        zoom: 3,
-        center: [34, 105],
-        crs: L.CRS.TianDiTu_WGS84,
+        maxZoom: 19,
+        zoom: 4,
+        center: [35, 105],
+        crs: L.CRS.EPSG3857,
       });
       this.$store.commit("SET_MAP_OBJECT", this.mapEl);
     },
@@ -75,20 +96,8 @@ export default {
     },
     initLayers() {
       // 图层控件
-      // var mapboxVectorMap = 'https://api.mapbox.com/styles/v1/mapbox/streets-v11/tiles/{z}/{x}/{y}?access_token=pk.eyJ1IjoiYm9zaDAxMTMiLCJhIjoiY2tsM3FicnprMTMyZTJvbzRpeXF4Y2ZoOSJ9.JFmrSXBF0bTcqyXXnWjLYQ';
-      // var vectorMap = L.tileLayer(mapboxVectorMap, { maxZoom: 18 });
-      // var vector = L.layerGroup([vectorMap]);
-
-      // var osmVectorMap = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-      // var osmVectorMap = L.tileLayer(osmVectorMap, { maxZoom: 18 });
-      // var vectorOSM = L.layerGroup([osmVectorMap]);
-
-      // var tdtImgMap =
-      //     "http://t0.tianditu.gov.cn/img_w/wmts?tk=d6b0b78f412853967d91042483385d2c" +
-      //     "&SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=img&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
-      // var tdtImgAno =
-      //     "http://t0.tianditu.gov.cn/eia_w/wmts?tk=d6b0b78f412853967d91042483385d2c" +
-      //     "&SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=eia&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+      // Previous third-party basemap URLs were removed from this package.
+      // The active basemap is created by createGaodeBasemap().
       // var satelliteMap = L.tileLayer(tdtImgMap, {
       //     maxZoom: 18,
       //     attribution:
@@ -96,12 +105,6 @@ export default {
       // });
       // var satelliteAno = L.tileLayer(tdtImgAno, { maxZoom: 18 });
       // var satellite = L.layerGroup([satelliteMap, satelliteAno]);
-      // var tdtTerrMap =
-      //     "http://t0.tianditu.com/ter_w/wmts?tk=d6b0b78f412853967d91042483385d2c" +
-      //     "&SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ter&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
-      // var tdtTerrAno =
-      //     "http://t0.tianditu.com/eta_w/wmts?tk=d6b0b78f412853967d91042483385d2c" +
-      //     "&SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=eta&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
       // var terrainMap = L.tileLayer(tdtTerrMap, {
       //     maxZoom: 18,
       //     attribution:
@@ -129,39 +132,6 @@ export default {
       //       noWrap: true
       //   }).addTo(this.mapEl);
 
-      var normalMap = L.supermap.tiandituTileLayer
-        ({
-          key: this.mapKeyTDU,
-          layerType: "vec"
-        });
-      var normalLable = L.supermap.tiandituTileLayer
-        ({
-          key: this.mapKeyTDU,
-          layerType: "vec",
-          isLabel: true
-        })
-      var imgMap = L.supermap.tiandituTileLayer
-        ({
-          key: this.mapKeyTDU,
-          layerType: "img"
-        });
-      var imgLable = L.supermap.tiandituTileLayer
-        ({
-          key: this.mapKeyTDU,
-          layerType: "img",
-          isLabel: true
-        })
-      var terrainMap = L.supermap.tiandituTileLayer
-        ({
-          key: this.mapKeyTDU,
-          layerType: "ter"
-        });
-      var terrainLable = L.supermap.tiandituTileLayer
-        ({
-          key: this.mapKeyTDU,
-          layerType: "ter",
-          isLabel: true
-        })
       // var TDTWaterSystem = L.tileLayer.wms('http://gisserver.tianditu.gov.cn/TDTService/wfs',{
       //     layers: 'HYDL',
       //     format: 'image/png',
@@ -175,119 +145,117 @@ export default {
       //   noWarp: true
       // })
 
+
       // 河网图层
       var TDTWaterSystems = L.layerGroup()
-      // var Level3 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level3_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 2,
-      //   minZoom: 0
-      // }).addTo(TDTWaterSystems)
-      // var Level4 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level4_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 4,
-      //   minZoom: 2
-      // }).addTo(TDTWaterSystems)
-      // var Level5 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level5_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 6,
-      //   minZoom: 4
-      // }).addTo(TDTWaterSystems)
-      // var Level6 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level6_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 8,
-      //   minZoom: 6
-      // }).addTo(TDTWaterSystems)
-      // var Level7 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level7_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 10,
-      //   minZoom: 8
-      // }).addTo(TDTWaterSystems)
-      // var Level8 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level8_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 12,
-      //   minZoom: 10
-      // }).addTo(TDTWaterSystems)
-      // var Level9 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level9_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 14,
-      //   minZoom: 12
-      // })
-      // var Level10 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
-      //   layers: 'Level10_shp',
-      //   format: 'image/png',
-      //   transparent: true,
-      //   noWarp: true,
-      //   maxZoom: 18,
-      //   minZoom: 13
-      // }).addTo(TDTWaterSystems)
+      
+      // console.log(this.geoserverBaseUrl)
+      // console.log(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`)
+      // // var Level3 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level3_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 2,
+      // //   minZoom: 0
+      // // }).addTo(TDTWaterSystems)
+      // // var Level4 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level4_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 4,
+      // //   minZoom: 2
+      // // }).addTo(TDTWaterSystems)
+      // // var Level5 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level5_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 6,
+      // //   minZoom: 4
+      // // }).addTo(TDTWaterSystems)
+      // // var Level6 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level6_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 8,
+      // //   minZoom: 6
+      // // }).addTo(TDTWaterSystems)
+      // // var Level7 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level7_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 10,
+      // //   minZoom: 8
+      // // }).addTo(TDTWaterSystems)
+      // // var Level8 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level8_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 12,
+      // //   minZoom: 10
+      // // }).addTo(TDTWaterSystems)
+      // // var Level9 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level9_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 14,
+      // //   minZoom: 12
+      // // })
+      // // var Level10 = L.tileLayer.wms('http://210.26.48.56:30123/geoserver/SEIMS/wms', {
+      // //   layers: 'Level10_shp',
+      // //   format: 'image/png',
+      // //   transparent: true,
+      // //   noWarp: true,
+      // //   maxZoom: 18,
+      // //   minZoom: 13
+      // // }).addTo(TDTWaterSystems)
 
-      var Aasia_river_10 = L.tileLayer.wms(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`, {
-        layers: 'SEIMS:asia_river_10',
-        format: 'image/png',
-        transparent: true,
-        noWarp: true,
-        // maxZoom: 18,
-        // minZoom: 13
-      }).addTo(TDTWaterSystems)
+      // 9 个板块、5 级河网。同一缩放只显示一级：缩小看主干，放大才出现更细的河网。
+      var riverWmsUrl = `${this.geoserverBaseUrl}/geoserver/SEIMS/wms`
+      var riverRegions = [
+        { prefix: 'africa', fine: 'SEIMS:africa_river_12_shp' },
+        { prefix: 'arctic', fine: 'SEIMS:arctic_thinnest' },
+        { prefix: 'asia', fine: 'SEIMS:asia_river_10' },
+        { prefix: 'australia', fine: 'SEIMS:australia_thinnest' },
+        { prefix: 'europe', fine: 'SEIMS:europe_river_10_shp' },
+        { prefix: 'greenland', fine: 'SEIMS:greenland_thinnest' },
+        { prefix: 'northAmerica', fine: 'SEIMS:northamerica_river_10_shp' },
+        { prefix: 'siberia', fine: 'SEIMS:siberia_thinnest' },
+        { prefix: 'southAmerica', fine: 'SEIMS:southamerica_river_10_shp' }
+      ]
+      var riverZoomBands = [
+        { threshold: '100000', minZoom: 0, maxZoom: 4 },
+        { threshold: '10000', minZoom: 5, maxZoom: 7 },
+        { threshold: '1000', minZoom: 8, maxZoom: 10 },
+        { threshold: '100', minZoom: 11, maxZoom: 13 }
+      ]
+      // 每个洲单独请求。拼在同一次 GetMap 里时，只要有一个图层失败，所有洲的瓦片都会空白。
+      var addRiverLayer = (layerName, minZoom, maxZoom) => {
+        L.tileLayer.wms(riverWmsUrl, {
+          layers: layerName,
+          format: 'image/png',
+          transparent: true,
+          noWarp: true,
+          minZoom: minZoom,
+          maxZoom: maxZoom
+        }).addTo(TDTWaterSystems)
+      }
+      riverZoomBands.forEach((band) => {
+        riverRegions.forEach((region) => {
+          addRiverLayer('SEIMS:' + region.prefix + '_' + band.threshold, band.minZoom, band.maxZoom)
+        })
+      })
+      riverRegions.forEach((region) => {
+        addRiverLayer(region.fine, 14, 19)
+      })
 
-      var Northamerica_river_10_shp = L.tileLayer.wms(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`, {
-        layers: 'SEIMS:northamerica_river_10_shp',
-        format: 'image/png',
-        transparent: true,
-        noWarp: true,
-        // maxZoom: 18,
-        // minZoom: 13
-      }).addTo(TDTWaterSystems)
-
-      var Southamerica_river_10_shp = L.tileLayer.wms(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`, {
-        layers: 'SEIMS:southamerica_river_10_shp',
-        format: 'image/png',
-        transparent: true,
-        noWarp: true,
-        // maxZoom: 18,
-        // minZoom: 13
-      }).addTo(TDTWaterSystems)
-
-      var Africa_river_12_shp = L.tileLayer.wms(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`, {
-        layers: 'SEIMS:africa_river_12_shp',
-        format: 'image/png',
-        transparent: true,
-        noWarp: true,
-        // maxZoom: 18,
-        // minZoom: 13
-      }).addTo(TDTWaterSystems)
-
-      var Europe_river_10_shp = L.tileLayer.wms(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`, {
-        layers: 'SEIMS:europe_river_10_shp',
-        format: 'image/png',
-        transparent: true,
-        noWarp: true,
-        // maxZoom: 18,
-        // minZoom: 13
-      }).addTo(TDTWaterSystems)
-
-
+      // 本地
       // var local_Level3 = L.tileLayer.wms('http://localhost:8080/geoserver/SEIMS/wms', {
       //   layers: 'SEIMS:Level3',
       //   format: 'image/png',
@@ -353,7 +321,6 @@ export default {
       //   minZoom: 13
       // }).addTo(TDTWaterSystems)
 
-
       // 湖泊图层
       var TDTLakeSystems = L.layerGroup()
       // 本地
@@ -373,31 +340,29 @@ export default {
       }).addTo(TDTLakeSystems)
 
 
-      //图层与注记合并
-      var normal = L.layerGroup([normalMap, normalLable]);
-      var img = L.layerGroup([imgMap, imgLable]);
-      var terrain = L.layerGroup([terrainMap, terrainLable]);
-      this.baseLayers = {
-        "矢量地图": normal,
-        "影像地图": img,
-        "地形地图": terrain
-      };
-      // var overlayLayers = {
-      //   "River": TDTWaterSystems,
-      // };
-      // L.control.layers(this.baseLayers, overlayLayers).addTo(this.mapEl);
+      var TDTGlacierSystems = L.layerGroup()
+      var RVIGlacier = L.tileLayer.wms(`${this.geoserverBaseUrl}/geoserver/SEIMS/wms`, {
+        layers: '	SEIMS:glacier_global',
+        format: 'image/png',
+        transparent: true,
+        noWarp: true,
+      }).addTo(TDTGlacierSystems)
 
+      // Gaode tiles load outside China and draw the China border, including the South China Sea line.
+      var gaodeMap = createGaodeBasemap();
+
+      this.baseLayers = {
+        "Map": gaodeMap,
+      };
       var overlayLayers = {
         "River": TDTWaterSystems,
         "Lake": TDTLakeSystems,
+        "Glacier": TDTGlacierSystems
       };
       L.control.layers(this.baseLayers, overlayLayers).addTo(this.mapEl);
-      this.baseLayers["矢量地图"].addTo(this.mapEl);
+      this.baseLayers["Map"].addTo(this.mapEl);
 
-      //   // 底图均默认为0层级
-      this.baseLayers["矢量地图"].setZIndex(0);
-      this.baseLayers["影像地图"].setZIndex(0);
-      this.baseLayers["地形地图"].setZIndex(0);
+      this.baseLayers["Map"].setZIndex(0);
       // 比例尺
       L.control
         .scale({
@@ -527,5 +492,12 @@ export default {
 /* 定义自定义鼠标指针样式 */
 .custom-cursor {
   cursor: crosshair;
+}
+
+/* [修改说明] 与 front 一致：十字光标样式 */
+.leaflet-container.crosshair-cursor-enabled,
+.leaflet-container.crosshair-cursor-enabled .leaflet-grab,
+.leaflet-container.crosshair-cursor-enabled .leaflet-interactive {
+  cursor: crosshair !important;
 }
 </style>
