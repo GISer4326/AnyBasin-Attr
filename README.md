@@ -3,4 +3,4 @@ A web-based platform for watershed delineation and attribute extraction worldwid
 # Installation
 npm install
 # Running the Application
-npm run start
+npm run serve
